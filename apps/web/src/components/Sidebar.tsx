@@ -104,6 +104,7 @@ import {
   threadTraversalDirectionFromCommand,
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
+import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -3015,11 +3016,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const activeElement = document.activeElement;
     setProjectScopeMenuOpen(true, activeElement instanceof HTMLElement ? activeElement : null);
   });
+  const readRoutePanelsOpen = useStableCallback(() => ({
+    terminalOpen: routeTerminalOpen,
+    previewOpen:
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, routeThreadRef) ===
+      "preview",
+  }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the capture-phase project filter shortcut while the sidebar is mounted
   useEffect(
     () =>
-      registerCommands({ "sidebar.filterByProject": onFilterByProjectShortcut }, { capture: true }),
-    [onFilterByProjectShortcut],
+      registerCommands(
+        { "sidebar.filterByProject": onFilterByProjectShortcut },
+        { capture: true, context: readRoutePanelsOpen },
+      ),
+    [onFilterByProjectShortcut, readRoutePanelsOpen],
   );
 
   const newThreadShortcutLabel =
