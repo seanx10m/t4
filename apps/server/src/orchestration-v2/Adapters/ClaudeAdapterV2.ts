@@ -2418,7 +2418,12 @@ export function makeClaudeQueryOptions(input: {
     ...(input.settings?.binaryPath
       ? { pathToClaudeCodeExecutable: input.settings.binaryPath }
       : {}),
-    ...(input.environment === undefined ? {} : { env: input.environment }),
+    // Claude Code turns the Artifact tool off for SDK sessions unless this is set.
+    ...(input.settings?.artifacts
+      ? { env: { CLAUDE_CODE_ARTIFACT: "1", ...input.environment } }
+      : input.environment === undefined
+        ? {}
+        : { env: input.environment }),
     ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
     systemPrompt: {
       type: "preset" as const,

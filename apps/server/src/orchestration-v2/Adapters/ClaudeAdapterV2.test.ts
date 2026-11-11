@@ -363,6 +363,25 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
   });
 
   it.each([
+    [false, {}, undefined],
+    [true, {}, "1"],
+    [true, { CLAUDE_CODE_ARTIFACT: "0" }, "0"],
+  ])(
+    "artifacts %s with env %j sets CLAUDE_CODE_ARTIFACT=%s",
+    (artifacts, environment, expected) => {
+      const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        nativeThreadId: "native-artifacts",
+        resume: false,
+        cwd: "/workspace",
+        settings: { ...DEFAULT_CLAUDE_SETTINGS, artifacts },
+        environment,
+      });
+      assert.equal(options.env?.CLAUDE_CODE_ARTIFACT, expected);
+    },
+  );
+
+  it.each([
     ["--permission-mode acceptEdits", "acceptEdits"],
     ["--dangerously-skip-permissions", "bypassPermissions"],
     ["--dangerously-skip-permissions --permission-mode plan", "plan"],
