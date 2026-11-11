@@ -240,6 +240,17 @@ export const readClaudeOrganizationId = (accountConfigPath: string) =>
     Effect.map((account) => account?.organizationUuid?.trim() || undefined),
   );
 
+/** Changes when `claude auth login` switches account or organization; undefined when signed out or unreadable. */
+export const readClaudeAccountIdentity = (accountConfigPath: string) =>
+  readClaudeOauthAccount(accountConfigPath).pipe(
+    Effect.map((oauthAccount) => {
+      const account =
+        typeof oauthAccount?.accountUuid === "string" ? oauthAccount.accountUuid.trim() : "";
+      const organization = oauthAccount?.organizationUuid?.trim() ?? "";
+      return account || organization ? `${account}/${organization}` : undefined;
+    }),
+  );
+
 export const claudeAccountConfigPath = Effect.fn("claudeAccountConfigPath")(function* (
   configDir: string | undefined,
 ) {

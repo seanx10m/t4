@@ -9140,6 +9140,71 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
+  // regression: a re-login left the running Claude process on the old account's token and usage limit
+  it.effect("opens a new Claude process on the next turn after the logged-in account changes", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const configDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-relogin-" });
+      const accountConfigPath = path.join(configDir, ".claude.json");
+      const loginAs = (accountUuid: string) =>
+        fileSystem.writeFileString(
+          accountConfigPath,
+          JSON.stringify({ oauthAccount: { accountUuid } }),
+        );
+      yield* loginAs("account-a");
+      const harness = yield* makeWakeHarnessWithOptions({
+        environment: { CLAUDE_CONFIG_DIR: configDir },
+        close: (sdkMessages) => Queue.shutdown(sdkMessages),
+        freshQueueOnReopen: true,
+      });
+      const now = yield* DateTime.now;
+      let ordinal = 0;
+      const runTurn = Effect.fn("runTurn")(function* (text: string) {
+        ordinal += 1;
+        yield* harness.runtime.startTurn(
+          makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now,
+            attemptId: RunAttemptId.make(`attempt-claude-relogin-${ordinal}`),
+            text,
+            attachments: [],
+            providerTurnOrdinal: ordinal,
+            nativeThreadHasTurns: ordinal > 1,
+          }),
+        );
+        yield* harness.offerAndWait(
+          makeResultFrame({
+            uuid: `00000000-0000-4000-8000-00000000${4000 + ordinal}`,
+            result: text,
+          }),
+        );
+        assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
+      });
+
+      yield* runTurn("first");
+      yield* runTurn("same account");
+      assert.equal(harness.processQueues.length, 1);
+
+      yield* loginAs("account-b");
+      yield* runTurn("after login");
+      assert.equal(harness.processQueues.length, 2);
+      yield* runTurn("still account b");
+      assert.equal(harness.processQueues.length, 2);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect("an interrupted turn with no assistant output keeps the rolled-back head", () =>
     Effect.gen(function* () {
       const harness = yield* makeWakeHarnessWithOptions({
