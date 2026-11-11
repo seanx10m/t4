@@ -1,6 +1,17 @@
 import { Toolbar } from "@base-ui/react/toolbar";
 import { type ProviderInstanceId } from "@t3tools/contracts";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { msg, T, useMessages } from "gt-react";
 import { StarIcon } from "lucide-react";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -44,6 +55,28 @@ function describeUnavailableInstance(
   );
 }
 
+function SortableProviderRow(props: {
+  instanceId: ProviderInstanceId;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: props.instanceId,
+    disabled: props.disabled,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn("relative w-full", isDragging && "z-20 rounded-md bg-background shadow-md")}
+      data-model-picker-provider={props.instanceId}
+      {...listeners}
+    >
+      {props.children}
+    </div>
+  );
+}
+
 const PICKER_TOOLTIP_SIDE = "left" as const;
 const PICKER_TOOLTIP_SIDE_OFFSET = 8;
 
@@ -53,6 +86,8 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   onFocusSearch: () => void;
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   showFavorites?: boolean;
+  /** Omit to make the rail non-draggable. The first provider is the default for new threads. */
+  onReorderInstances?: (activeId: ProviderInstanceId, overId: ProviderInstanceId) => void;
   disabledInstanceIds?: ReadonlySet<ProviderInstanceId>;
   selectableUnavailableInstanceIds?: ReadonlySet<ProviderInstanceId>;
   getDisabledInstanceTooltip?: (entry: ProviderInstanceEntry) => string;
@@ -62,6 +97,15 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     props.onSelectInstance(instanceId);
   };
   const showFavorites = props.showFavorites ?? true;
+  // A short press-and-move starts a drag, so plain clicks still select the provider.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const handleDragEnd = (event: DragEndEvent) => {
+    if (event.over === null || event.active.id === event.over.id) return;
+    props.onReorderInstances?.(
+      event.active.id as ProviderInstanceId,
+      event.over.id as ProviderInstanceId,
+    );
+  };
   const [hoveredInstanceId, setHoveredInstanceId] = useState<ProviderInstanceId | null>(null);
   const sidebarContentRef = useRef<HTMLDivElement>(null);
   const [selectedIndicatorTop, setSelectedIndicatorTop] = useState<number | null>(null);
@@ -142,91 +186,109 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
             </>
           ) : null}
 
-          {props.instanceEntries.map((entry) => {
-            const isUnavailable = !isProviderInstancePickerReady(entry);
-            const isContextDisabled = props.disabledInstanceIds?.has(entry.instanceId) ?? false;
-            const unavailableSelectionIsReachable =
-              props.selectableUnavailableInstanceIds?.has(entry.instanceId) ?? false;
-            const isDisabled =
-              (isUnavailable && !unavailableSelectionIsReachable) || isContextDisabled;
-            const isSelected = props.selectedInstanceId === entry.instanceId;
-            const isHovered = hoveredInstanceId === entry.instanceId;
-            const showInstanceBadge = shouldShowInstanceBadge(entry, props.instanceEntries);
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={props.instanceEntries.map((entry) => entry.instanceId)}
+              strategy={verticalListSortingStrategy}
+            >
+              {props.instanceEntries.map((entry) => {
+                const isUnavailable = !isProviderInstancePickerReady(entry);
+                const isContextDisabled = props.disabledInstanceIds?.has(entry.instanceId) ?? false;
+                const unavailableSelectionIsReachable =
+                  props.selectableUnavailableInstanceIds?.has(entry.instanceId) ?? false;
+                const isDisabled =
+                  (isUnavailable && !unavailableSelectionIsReachable) || isContextDisabled;
+                const isSelected = props.selectedInstanceId === entry.instanceId;
+                const isHovered = hoveredInstanceId === entry.instanceId;
+                const showInstanceBadge = shouldShowInstanceBadge(entry, props.instanceEntries);
 
-            const tooltip = isUnavailable
-              ? describeUnavailableInstance(entry, m)
-              : isContextDisabled
-                ? (props.getDisabledInstanceTooltip?.(entry) ?? entry.displayName)
-                : entry.displayName;
+                const tooltip = isUnavailable
+                  ? describeUnavailableInstance(entry, m)
+                  : isContextDisabled
+                    ? (props.getDisabledInstanceTooltip?.(entry) ?? entry.displayName)
+                    : entry.displayName;
 
-            const button = (
-              <Toolbar.Button
-                className={cn(
-                  "relative isolate flex w-full cursor-pointer aspect-square items-center justify-center rounded-md transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none",
-                  isDisabled && "opacity-50 cursor-not-allowed hover:bg-transparent",
-                )}
-                data-provider-accent-color={entry.accentColor}
-                onClick={() => !isDisabled && handleSelect(entry.instanceId)}
-                onMouseEnter={() => setHoveredInstanceId(entry.instanceId)}
-                onMouseLeave={() =>
-                  setHoveredInstanceId((current) => (current === entry.instanceId ? null : current))
-                }
-                onFocus={() => setHoveredInstanceId(entry.instanceId)}
-                onBlur={() =>
-                  setHoveredInstanceId((current) => (current === entry.instanceId ? null : current))
-                }
-                disabled={isDisabled}
-                focusableWhenDisabled={!isDisabled}
-                aria-pressed={isSelected}
-                type="button"
-                aria-label={isUnavailable || isContextDisabled ? tooltip : entry.displayName}
-              >
-                <ProviderInstanceIcon
-                  driverKind={entry.driverKind}
-                  displayName={entry.displayName}
-                  accentColor={entry.accentColor}
-                  acpRegistryAgentId={entry.acpRegistryAgentId}
-                  acpRegistryIconUrl={entry.acpRegistryIconUrl}
-                  showBadge={showInstanceBadge}
-                  className="size-6 z-30"
-                  iconClassName="size-5"
-                  indicatorBackground={
-                    isHovered && !isDisabled
-                      ? "var(--muted)"
-                      : isSelected
-                        ? "var(--background)"
-                        : "color-mix(in oklab, var(--muted) 30%, transparent)"
-                  }
-                  {...(entry.accentColor ? { badgeClassName: "h-3 min-w-3 px-0.5 text-5xs" } : {})}
-                />
-              </Toolbar.Button>
-            );
-
-            const trigger = isDisabled ? (
-              <span className="relative block w-full">{button}</span>
-            ) : (
-              button
-            );
-
-            return (
-              <div
-                key={entry.instanceId}
-                className="relative w-full"
-                data-model-picker-provider={entry.instanceId}
-              >
-                <Tooltip>
-                  <TooltipTrigger render={trigger} />
-                  <TooltipPopup
-                    side={PICKER_TOOLTIP_SIDE}
-                    sideOffset={PICKER_TOOLTIP_SIDE_OFFSET}
-                    align="center"
+                const button = (
+                  <Toolbar.Button
+                    className={cn(
+                      "relative isolate flex w-full cursor-pointer aspect-square items-center justify-center rounded-md transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 focus-visible:outline-none",
+                      isDisabled && "opacity-50 cursor-not-allowed hover:bg-transparent",
+                    )}
+                    data-provider-accent-color={entry.accentColor}
+                    onClick={() => !isDisabled && handleSelect(entry.instanceId)}
+                    onMouseEnter={() => setHoveredInstanceId(entry.instanceId)}
+                    onMouseLeave={() =>
+                      setHoveredInstanceId((current) =>
+                        current === entry.instanceId ? null : current,
+                      )
+                    }
+                    onFocus={() => setHoveredInstanceId(entry.instanceId)}
+                    onBlur={() =>
+                      setHoveredInstanceId((current) =>
+                        current === entry.instanceId ? null : current,
+                      )
+                    }
+                    disabled={isDisabled}
+                    focusableWhenDisabled={!isDisabled}
+                    aria-pressed={isSelected}
+                    type="button"
+                    aria-label={isUnavailable || isContextDisabled ? tooltip : entry.displayName}
                   >
-                    {tooltip}
-                  </TooltipPopup>
-                </Tooltip>
-              </div>
-            );
-          })}
+                    <ProviderInstanceIcon
+                      driverKind={entry.driverKind}
+                      displayName={entry.displayName}
+                      accentColor={entry.accentColor}
+                      acpRegistryAgentId={entry.acpRegistryAgentId}
+                      acpRegistryIconUrl={entry.acpRegistryIconUrl}
+                      showBadge={showInstanceBadge}
+                      className="size-6 z-30"
+                      iconClassName="size-5"
+                      indicatorBackground={
+                        isHovered && !isDisabled
+                          ? "var(--muted)"
+                          : isSelected
+                            ? "var(--background)"
+                            : "color-mix(in oklab, var(--muted) 30%, transparent)"
+                      }
+                      {...(entry.accentColor
+                        ? { badgeClassName: "h-3 min-w-3 px-0.5 text-5xs" }
+                        : {})}
+                    />
+                  </Toolbar.Button>
+                );
+
+                const trigger = isDisabled ? (
+                  <span className="relative block w-full">{button}</span>
+                ) : (
+                  button
+                );
+
+                return (
+                  <SortableProviderRow
+                    key={entry.instanceId}
+                    instanceId={entry.instanceId}
+                    disabled={!props.onReorderInstances}
+                  >
+                    <Tooltip>
+                      <TooltipTrigger render={trigger} />
+                      <TooltipPopup
+                        side={PICKER_TOOLTIP_SIDE}
+                        sideOffset={PICKER_TOOLTIP_SIDE_OFFSET}
+                        align="center"
+                      >
+                        {tooltip}
+                      </TooltipPopup>
+                    </Tooltip>
+                  </SortableProviderRow>
+                );
+              })}
+            </SortableContext>
+          </DndContext>
         </div>
       </div>
     </Toolbar.Root>

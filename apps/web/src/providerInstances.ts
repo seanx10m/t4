@@ -186,20 +186,53 @@ function applyProviderInstanceBranding(
   };
 }
 
-/** Picker order: each driver's default instance first, then its custom instances. */
+/**
+ * Picker order: the user's saved `providerOrder` first, then each driver's default instance
+ * followed by its custom instances. The first selectable entry is the default for new threads.
+ */
 export function providerInstanceEntriesFor(
   providers: ReadonlyArray<ServerProvider>,
-  settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">,
+  settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> &
+    Partial<Pick<ServerSettings, "providerOrder">>,
   projectId: ProjectId | null,
 ): ReadonlyArray<ProviderInstanceEntry> {
   return pipe(
     deriveProviderInstanceEntries(providers),
     (entries) => applyProviderInstanceSettings(entries, settings, projectId),
-    sortProviderInstanceEntries,
+    (entries) => sortProviderInstanceEntries(entries, settings.providerOrder),
   );
 }
 
-function sortProviderInstanceEntries(
+export function sortProviderInstanceEntries(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  providerOrder: ReadonlyArray<ProviderInstanceId> = [],
+): ReadonlyArray<ProviderInstanceEntry> {
+  const grouped = groupProviderInstanceEntriesByDriver(entries);
+  if (providerOrder.length === 0) return grouped;
+  const rank = new Map(providerOrder.map((id, index) => [id, index]));
+  // The sort is stable, so unlisted entries keep their grouped order after the listed ones.
+  return grouped.toSorted(
+    (a, b) =>
+      (rank.get(a.instanceId) ?? Number.MAX_SAFE_INTEGER) -
+      (rank.get(b.instanceId) ?? Number.MAX_SAFE_INTEGER),
+  );
+}
+
+/** The saved order after dragging `activeId` onto `overId`, covering every current entry. */
+export function moveProviderInstance(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  activeId: ProviderInstanceId,
+  overId: ProviderInstanceId,
+): ReadonlyArray<ProviderInstanceId> | null {
+  const ids = entries.map((entry) => entry.instanceId);
+  const from = ids.indexOf(activeId);
+  const to = ids.indexOf(overId);
+  if (from < 0 || to < 0 || from === to) return null;
+  ids.splice(to, 0, ...ids.splice(from, 1));
+  return ids;
+}
+
+function groupProviderInstanceEntriesByDriver(
   entries: ReadonlyArray<ProviderInstanceEntry>,
 ): ReadonlyArray<ProviderInstanceEntry> {
   const byKind = new Map<ProviderDriverKind, ProviderInstanceEntry[]>();

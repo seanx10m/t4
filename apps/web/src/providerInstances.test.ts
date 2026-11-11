@@ -1,5 +1,6 @@
 import {
   DEFAULT_MODEL_BY_PROVIDER,
+  DEFAULT_SERVER_SETTINGS,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -13,9 +14,12 @@ import {
   deriveProviderInstanceEntries,
   getDefaultProviderInstanceModel,
   isProviderInstancePickerReady,
+  moveProviderInstance,
   resolveDefaultProviderModelSelection,
+  resolveProjectDefaultProviderModelSelection,
   resolveSelectableProviderInstance,
   shouldShowInstanceBadge,
+  sortProviderInstanceEntries,
 } from "./providerInstances";
 
 function provider(input: {
@@ -649,5 +653,81 @@ describe("provider icon metadata", () => {
     expect(restoredEntry?.acpRegistryAgentId).toBe("swe-agent");
     expect(restoredEntry?.acpRegistryIconUrl).toBe(iconUrl);
     expect(restoredEntry?.enabled).toBe(true);
+  });
+});
+
+describe("provider order", () => {
+  const providers = [
+    provider({ provider: ProviderDriverKind.make("codex"), instanceId: "codex" }),
+    provider({ provider: ProviderDriverKind.make("claudeAgent"), instanceId: "claudeAgent" }),
+    provider({ provider: ProviderDriverKind.make("cursor"), instanceId: "cursor" }),
+  ];
+  const ids = (entries: ReadonlyArray<{ instanceId: string }>) =>
+    entries.map((entry) => entry.instanceId);
+  const order = (...values: string[]) => values.map((value) => ProviderInstanceId.make(value));
+  const settings = (providerOrder: ReadonlyArray<ProviderInstanceId>) => ({
+    ...DEFAULT_SERVER_SETTINGS,
+    providerOrder,
+  });
+
+  it("puts saved ids first and keeps unlisted entries in their default order", () => {
+    const entries = deriveProviderInstanceEntries(providers);
+
+    expect(ids(sortProviderInstanceEntries(entries, []))).toEqual([
+      "codex",
+      "claudeAgent",
+      "cursor",
+    ]);
+    expect(ids(sortProviderInstanceEntries(entries, order("cursor", "ghost")))).toEqual([
+      "cursor",
+      "codex",
+      "claudeAgent",
+    ]);
+  });
+
+  it("moves a dragged provider onto the target position", () => {
+    const entries = deriveProviderInstanceEntries(providers);
+    const [codex, claude, cursor] = order("codex", "claudeAgent", "cursor") as [
+      ProviderInstanceId,
+      ProviderInstanceId,
+      ProviderInstanceId,
+    ];
+
+    expect(moveProviderInstance(entries, cursor, codex)).toEqual([cursor, codex, claude]);
+    expect(moveProviderInstance(entries, codex, cursor)).toEqual([claude, cursor, codex]);
+    expect(moveProviderInstance(entries, codex, codex)).toBeNull();
+    expect(moveProviderInstance(entries, ProviderInstanceId.make("ghost"), codex)).toBeNull();
+  });
+
+  it("makes the top provider the default for new threads", () => {
+    expect(
+      resolveProjectDefaultProviderModelSelection(providers, settings([]), null)?.instanceId,
+    ).toBe("codex");
+    expect(
+      resolveProjectDefaultProviderModelSelection(
+        providers,
+        settings(order("claudeAgent", "codex")),
+        null,
+      )?.instanceId,
+    ).toBe("claudeAgent");
+  });
+
+  it("skips an unavailable top provider when picking the default", () => {
+    const withClaudeDown = [
+      providers[0]!,
+      provider({
+        provider: ProviderDriverKind.make("claudeAgent"),
+        instanceId: "claudeAgent",
+        status: "error",
+      }),
+    ];
+
+    expect(
+      resolveProjectDefaultProviderModelSelection(
+        withClaudeDown,
+        settings(order("claudeAgent", "codex")),
+        null,
+      )?.instanceId,
+    ).toBe("codex");
   });
 });
