@@ -108,6 +108,7 @@ const makeCodexConfig = (overrides: Partial<CodexSettings>): CodexSettings => ({
 
 const makeClaudeConfig = (overrides: Partial<ClaudeSettings>): ClaudeSettings => ({
   enabled: false,
+  artifacts: false,
   binaryPath: "claude",
   homePath: "",
   customModels: [],

@@ -381,6 +381,18 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     },
   );
 
+  it("artifacts keeps the inherited environment when no environment is passed", () => {
+    const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "native-artifacts-inherit",
+      resume: false,
+      cwd: "/workspace",
+      settings: { ...DEFAULT_CLAUDE_SETTINGS, artifacts: true },
+    });
+    assert.equal(options.env?.CLAUDE_CODE_ARTIFACT, "1");
+    assert.equal(options.env?.PATH, process.env.PATH);
+  });
+
   it.each([
     ["--permission-mode acceptEdits", "acceptEdits"],
     ["--dangerously-skip-permissions", "bypassPermissions"],

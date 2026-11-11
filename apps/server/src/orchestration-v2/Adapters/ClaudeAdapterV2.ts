@@ -2419,8 +2419,9 @@ export function makeClaudeQueryOptions(input: {
       ? { pathToClaudeCodeExecutable: input.settings.binaryPath }
       : {}),
     // Claude Code turns the Artifact tool off for SDK sessions unless this is set.
+    // The SDK's env replaces the child environment, so fall back to process.env.
     ...(input.settings?.artifacts
-      ? { env: { CLAUDE_CODE_ARTIFACT: "1", ...input.environment } }
+      ? { env: { CLAUDE_CODE_ARTIFACT: "1", ...(input.environment ?? process.env) } }
       : input.environment === undefined
         ? {}
         : { env: input.environment }),
