@@ -7342,7 +7342,8 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           assert.equal(yield* git(created.worktree.path, ["branch", "--show-current"]), branch);
           assert.include(
             yield* git(cwd, ["-c", "core.quotePath=false", "worktree", "list", "--porcelain"]),
-            `worktree ${created.worktree.path}`,
+            // git lists the resolved path; macOS temp dirs sit behind the /var -> /private/var link.
+            `worktree ${NodeFS.realpathSync.native(created.worktree.path)}`,
           );
           folders.add(folder);
         }
