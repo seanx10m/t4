@@ -18,6 +18,7 @@ import {
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -625,6 +626,44 @@ it.effect("advertises the compact input schema for every registered tool", () =>
       expect(tool.inputSchema, tool.name).toEqual(advertisedJsonSchema(tools[tool.name]!));
     }
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("drops the tools a disabled t4 feature flag owns and refuses calls to them", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    expect(server.tools).toEqual([]);
+    const act = yield* server
+      .callTool({ name: "preview_act", arguments: { action: "click", locator: "text=Send" } })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+        Effect.provideService(McpSchema.McpServerClient, client),
+        Effect.flip,
+      );
+    expect(act.message).toBe("Tool 'preview_act' not found");
+  }).pipe(
+    Effect.provide(
+      layerTest.pipe(
+        Layer.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { T3CODE_FEATURES: "-mcp.preview-automation" } }),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+it.effect("keeps every tool when no t4 feature profile is set", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    expect(server.tools.map(({ tool }) => tool.name).sort()).toEqual(
+      Object.keys(PreviewToolkit.tools).sort(),
+    );
+  }).pipe(
+    Effect.provide(
+      layerTest.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+    ),
+  ),
 );
 
 it.effect("checks each preview_act action against that action's own input", () =>

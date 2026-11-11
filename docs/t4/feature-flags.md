@@ -34,44 +34,45 @@ Surfaces:
 
 ## Enforcement
 
-UI hiding is convenience. Real enforcement is server side:
+UI hiding is convenience. The server enforces what an agent or a client could otherwise reach:
 
-- MCP tools: filter the toolkit list at registration in `apps/server/src/mcp/` (`McpToolAccess.ts` is the existing gate) by `mcp.*` flags, and reject calls to a hidden tool.
-- RPC: reuse `CLIENT_GUARDED_RPC_SCOPES` style guards; a handler for a disabled feature returns the same denial the managed policy uses.
-- Providers: filter the provider registry by `provider.<driver>`; disabled drivers show as unavailable, as `allowedDrivers` does.
+- MCP tools: `withFeatureGate` (`apps/server/src/mcp/featureGate.ts`) wraps both registration paths in `McpHttpServer.ts` and skips tools whose `mcp.*` flag is off. A skipped tool is not listed, and a call to it gets the MCP server's `Tool '<name>' not found`. Effect's MCP core treats an unlisted tool as unknown, so there is no listed-but-denied state, and every call path (HTTP, in-process, peer forwarding) goes through registration.
+- Tool ownership is by toolkit, so a tool added upstream follows its toolkit: `mcp.worktree` owns `WorktreeToolkit`; `mcp.preview-automation` owns `PreviewToolkit` (`preview_*`) and `PreviewControlsToolkit` (`t3_preview_list`, `t3_preview_close`). `mcp.terminal` owns nothing, since T3 has no terminal MCP tools; it is a placeholder for one.
+- Providers: `disabledProviderReason` (`apps/server/src/featureFlags.ts`) joins the managed policy's `disallowedDriverReason` in `ProviderInstanceRegistryHydration.ts`. A driver whose `provider.<driver>` flag is off is listed as unavailable with that reason, exactly as `allowedDrivers` does, so its threads explain why instead of losing their provider.
+- RPC: not enforced yet. A handler for a disabled feature should return the managed policy's denial; until then a client that ignores `ServerConfig.features` can still call it.
 
-Not in this PR: server enforcement. Only the registry, resolution, wire, and two UI choke points.
+Without a profile, both gates resolve to "everything on" and the server registers and lists what upstream does.
 
 ## Flags and choke points
 
-`*` = wired in this PR.
+`*` = wired.
 
-| Flag                                                           | Choke point                                                                                 |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `panel.terminal` *                                             | `ChatView` `canOperateTerminal` (drawer, panel terminal, script runner)                     |
-| `panel.diff` *                                                 | `ChatView` `diffAvailable` on the right panel                                               |
-| `panel.files`                                                  | right panel `filesAvailable`                                                                |
-| `panel.browser`                                                | right panel `browserAvailable`                                                              |
-| `panel.pull-request`                                           | right panel `pullRequestAvailable` and `pullRequestsAvailable`; `_chat.pull-requests` route |
-| `panel.device`                                                 | right panel `deviceAvailable`                                                               |
-| `git.controls`                                                 | `showGitControls` in the composer and header                                                |
-| `git.worktrees`                                                | worktree env-mode picker; `_chat.settings.worktrees`                                        |
-| `git.pull-requests`                                            | PR create and review entry points                                                           |
-| `git.checkpoints`                                              | checkpoint restore and turn-diff actions                                                    |
-| `composer.runtime-mode`                                        | runtime mode picker (`ChatComposer`); server clamp on thread create                         |
-| `composer.plan-mode`                                           | interaction mode toggle                                                                     |
-| `composer.terminal-context`                                    | terminal context chips and `onAddTerminalContext`                                           |
-| `settings.source-control`                                      | settings nav item and `_chat.settings.source-control` route                                 |
-| `settings.worktrees`                                           | settings nav and `_chat.settings.worktrees` route                                           |
-| `settings.keybindings`                                         | settings nav and `_chat.settings.keybindings` route                                         |
-| `settings.diffs`                                               | settings nav and `_chat.settings.diffs` route                                               |
-| `settings.developer`                                           | nav and routes for diagnostics, labs, beta, maintenance                                     |
-| `palette.git`                                                  | command list assembly in `CommandPalette.logic.ts`                                          |
-| `palette.terminal`                                             | same                                                                                        |
-| `mcp.terminal`                                                 | MCP toolkit registration                                                                    |
-| `mcp.worktree`                                                 | `WorktreeMcpService` toolkit                                                                |
-| `mcp.preview-automation`                                       | `PreviewAutomationBroker` toolkit                                                           |
-| `provider.cursor`, `.opencode`, `.antigravity`, `.kiro`, `.pi` | provider registry filter                                                                    |
+| Flag                                                             | Choke point                                                                                 |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `panel.terminal` *                                               | `ChatView` `canOperateTerminal` (drawer, panel terminal, script runner)                     |
+| `panel.diff` *                                                   | `ChatView` `diffAvailable` on the right panel                                               |
+| `panel.files`                                                    | right panel `filesAvailable`                                                                |
+| `panel.browser`                                                  | right panel `browserAvailable`                                                              |
+| `panel.pull-request`                                             | right panel `pullRequestAvailable` and `pullRequestsAvailable`; `_chat.pull-requests` route |
+| `panel.device`                                                   | right panel `deviceAvailable`                                                               |
+| `git.controls`                                                   | `showGitControls` in the composer and header                                                |
+| `git.worktrees`                                                  | worktree env-mode picker; `_chat.settings.worktrees`                                        |
+| `git.pull-requests`                                              | PR create and review entry points                                                           |
+| `git.checkpoints`                                                | checkpoint restore and turn-diff actions                                                    |
+| `composer.runtime-mode`                                          | runtime mode picker (`ChatComposer`); server clamp on thread create                         |
+| `composer.plan-mode`                                             | interaction mode toggle                                                                     |
+| `composer.terminal-context`                                      | terminal context chips and `onAddTerminalContext`                                           |
+| `settings.source-control`                                        | settings nav item and `_chat.settings.source-control` route                                 |
+| `settings.worktrees`                                             | settings nav and `_chat.settings.worktrees` route                                           |
+| `settings.keybindings`                                           | settings nav and `_chat.settings.keybindings` route                                         |
+| `settings.diffs`                                                 | settings nav and `_chat.settings.diffs` route                                               |
+| `settings.developer`                                             | nav and routes for diagnostics, labs, beta, maintenance                                     |
+| `palette.git`                                                    | command list assembly in `CommandPalette.logic.ts`                                          |
+| `palette.terminal`                                               | same                                                                                        |
+| `mcp.terminal`                                                   | none yet (no terminal MCP tools)                                                            |
+| `mcp.worktree` *                                                 | `WorktreeToolkit` registration                                                              |
+| `mcp.preview-automation` *                                       | `PreviewToolkit` and `PreviewControlsToolkit` registration                                  |
+| `provider.cursor`, `.opencode`, `.antigravity`, `.kiro`, `.pi` * | provider registry filter                                                                    |
 
 Settings routes: nav item hidden by the flag, and the route redirects to the settings index when off, so a bookmarked URL does not render a hidden panel.
 
