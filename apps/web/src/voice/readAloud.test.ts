@@ -39,7 +39,7 @@ describe("createReadAloud", () => {
     const readAloud = createReadAloud(() => backend);
     readAloud.toggle("a", "Hello **there**");
     expect(readAloud.getSpeakingId()).toBe("a");
-    expect(calls).toEqual(["speak:Hello there"]);
+    expect(calls).toEqual(["speak:Hello there."]);
     readAloud.toggle("a", "Hello **there**");
     expect(readAloud.getSpeakingId()).toBeNull();
     expect(calls.at(-1)).toBe("cancel");
@@ -141,7 +141,21 @@ describe("speech text", () => {
   it("drops code and markup", () => {
     expect(
       plainTextForSpeech("# Title\n\nSee [docs](http://x.y) and `foo`.\n\n```\nrm -rf\n```"),
-    ).toBe("Title See docs and foo.");
+    ).toBe("Title. See docs and foo.");
+  });
+
+  it("reads tables row by row", () => {
+    const table =
+      "| Step | Tool | Result |\n| --- | --- | --- |\n| Read | read | 1 file |\n| Write | edit | **done** |";
+    expect(plainTextForSpeech(table)).toBe(
+      "Step: Read, Tool: read, Result: 1 file. Step: Write, Tool: edit, Result: done.",
+    );
+  });
+
+  it("pauses between a heading and a list", () => {
+    expect(plainTextForSpeech("## Done\n- Reads the manifest\n- Asks first")).toBe(
+      "Done. Reads the manifest. Asks first.",
+    );
   });
 
   it("chunks long text at sentence boundaries", () => {

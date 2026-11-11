@@ -1,4 +1,4 @@
-import { synthesizeCloudSpeech } from "@t3tools/client-runtime/voice-input";
+import { getCloudSpeechKeys, synthesizeCloudSpeech } from "@t3tools/client-runtime/voice-input";
 import { msg } from "gt-react";
 import { useSyncExternalStore } from "react";
 
@@ -49,10 +49,11 @@ const backends: Partial<Record<ReadAloudEngineId, () => SpeechBackend | null>> =
     const environmentId = readPrimaryEnvironmentId();
     if (environmentId === null) return null;
     openAiBackend ??= createCloudBackend({
-      synthesize: (text) => {
+      synthesize: async (text) => {
         const prepared = readPreparedConnection(environmentId);
-        if (prepared === null)
-          return Promise.reject(new Error("The environment is not connected."));
+        if (prepared === null) throw new Error("The environment is not connected.");
+        const keys = await runEnvironmentSpeech(getCloudSpeechKeys(prepared));
+        if (!keys.openai) throw new Error("Add your OpenAI API key in Settings → Voice.");
         return runEnvironmentSpeech(synthesizeCloudSpeech(prepared, text));
       },
       play: playAudio,

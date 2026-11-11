@@ -5,18 +5,53 @@ import { useSyncExternalStore } from "react";
 
 const MAX_CHUNK_CHARS = 220;
 
-/** Markdown to what a person would say: no code blocks, link targets, or markup characters. */
-export function plainTextForSpeech(markdown: string): string {
-  return markdown
-    .replace(/```[\s\S]*?(```|$)/g, " ")
+const tableCells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((cell) => cell.trim());
+const isTableRow = (line: string) => /^\s*\|.*\|\s*$/.test(line);
+const isTableDivider = (line: string) => isTableRow(line) && /^[\s|:-]+$/.test(line);
+
+function stripInlineMarkdown(text: string) {
+  return text
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/`([^`]*)`/g, "$1")
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/, "")
     .replace(/(\*\*|__|\*|_|~~)/g, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Markdown to what a person would say: tables by row, no code blocks, link targets, or markup. */
+export function plainTextForSpeech(markdown: string): string {
+  const lines = markdown.replace(/```[\s\S]*?(```|$)/g, "\n").split("\n");
+  const spoken: string[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!;
+    if (isTableRow(line) && isTableDivider(lines[index + 1] ?? "")) {
+      const header = tableCells(line).map(stripInlineMarkdown);
+      index += 2;
+      for (; index < lines.length && isTableRow(lines[index]!); index++) {
+        spoken.push(
+          tableCells(lines[index]!)
+            .map((cell, column) => `${header[column] ?? ""}: ${stripInlineMarkdown(cell)}`)
+            .join(", "),
+        );
+      }
+      index -= 1;
+      continue;
+    }
+    spoken.push(stripInlineMarkdown(line));
+  }
+  // A period ends every block so headings, list items, and rows are spoken with a pause.
+  return spoken
+    .filter((block) => block !== "")
+    .map((block) => (/[.!?:;]$/.test(block) ? block : `${block}.`))
+    .join(" ");
 }
 
 /** Splits at sentence boundaries into pieces of about `maxChars`. */

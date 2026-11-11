@@ -23,8 +23,14 @@ export function ReadAloudSettings() {
   return (
     <SettingsSection id="voice-read-aloud" title={gt("Read aloud")}>
       <SettingsRow
-        title={gt("Voice engine")}
-        description={selected ? m(selected.description) : undefined}
+        title={gt("Voice engine (this browser)")}
+        description={
+          selected
+            ? gt("Applies only to this browser, not to your projects or environments. {engine}", {
+                engine: m(selected.description),
+              })
+            : undefined
+        }
         control={
           <Select
             value={engine}
