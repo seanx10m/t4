@@ -5736,9 +5736,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   const accountConfigPath = yield* claudeAccountConfigPath(customHome ? homePath : undefined).pipe(
     Effect.provideService(Path.Path, path),
   );
-  const readAccountIdentity = readClaudeAccountIdentity(accountConfigPath).pipe(
-    Effect.provideService(FileSystem.FileSystem, fileSystem),
-  );
+  // ~/.claude.json is megabytes; parse it only when its mtime or size moves.
+  const accountIdentityCache = yield* Ref.make<
+    { readonly stamp: string; readonly identity: string | undefined } | undefined
+  >(undefined);
+  const readAccountIdentity = Effect.gen(function* () {
+    const info = yield* fileSystem.stat(accountConfigPath).pipe(Effect.option);
+    if (Option.isNone(info)) return undefined;
+    const stamp = `${Option.getOrUndefined(info.value.mtime)?.getTime()}:${info.value.size}`;
+    const cached = yield* Ref.get(accountIdentityCache);
+    if (cached?.stamp === stamp) return cached.identity;
+    const identity = yield* readClaudeAccountIdentity(accountConfigPath).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+    );
+    if (identity !== undefined) yield* Ref.set(accountIdentityCache, { stamp, identity });
+    return identity;
+  });
   const announcedBypassDowngrades = new Set<ThreadId>();
   const readBypassSettings = (filePath: string) =>
     fileSystem.readFileString(filePath).pipe(
@@ -12982,7 +12995,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const accountIdentity = yield* readAccountIdentity;
           const existing = yield* Ref.get(queryContext);
           // A re-login changes the account on disk only; the running process keeps its old token.
-          const accountChanged = existing !== null && existing.accountIdentity !== accountIdentity;
+          // An unreadable or missing file (mid-write, signed out) is not a switch.
+          const accountChanged =
+            existing !== null &&
+            accountIdentity !== undefined &&
+            existing.accountIdentity !== accountIdentity;
           // Continuations drain existing output without prompting; retain the live process regardless of selection.
           if (
             existing !== null &&

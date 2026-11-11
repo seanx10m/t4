@@ -9192,6 +9192,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.equal(harness.processQueues.length, 2);
       yield* runTurn("still account b");
       assert.equal(harness.processQueues.length, 2);
+
+      yield* fileSystem.writeFileString(accountConfigPath, "{ half-written");
+      yield* runTurn("config mid-write");
+      yield* fileSystem.remove(accountConfigPath);
+      yield* runTurn("config missing");
+      assert.equal(harness.processQueues.length, 2);
     }).pipe(
       Effect.scoped,
       Effect.provide(
