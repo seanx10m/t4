@@ -32,9 +32,6 @@ const TUNNEL_EDGE_PORT = 7844;
 const EDGE_CONNECT_TIMEOUT = Duration.seconds(5);
 const ENDPOINT_REQUEST_TIMEOUT = Duration.seconds(10);
 const ERROR_BODY_READ_TIMEOUT = Duration.seconds(2);
-// An IP literal, so the answer does not come from this machine's DNS, over HTTPS because
-// some networks intercept port 53.
-const PUBLIC_DNS_OVER_HTTPS = "https://1.1.1.1/dns-query";
 const PUBLIC_DNS_TIMEOUT = Duration.seconds(5);
 // cloudflared registers several connections within a few seconds; they are one change.
 const READINESS_CHANGE_DEBOUNCE = Duration.seconds(3);
@@ -285,20 +282,8 @@ const make = Effect.gen(function* () {
   );
 
   // DNS JSON status 0 is NOERROR (the name exists, even with no A record) and 3 is NXDOMAIN.
-  const existsInPublicDns = Effect.fn("ConnectReachability.existsInPublicDns")(
-    function* (hostname: string) {
-      const response = yield* httpClient.get(PUBLIC_DNS_OVER_HTTPS, {
-        urlParams: { name: hostname, type: "A" },
-        headers: { accept: "application/dns-json" },
-      });
-      const { Status } = yield* HttpClientResponse.schemaBodyJson(DnsJsonAnswer)(response);
-      return Status === 0 ? true : Status === 3 ? false : null;
-    },
-    Effect.scoped,
-    Effect.timeoutOption(PUBLIC_DNS_TIMEOUT),
-    Effect.map(Option.getOrNull),
-    Effect.orElseSucceed(() => null),
-  );
+  // T4: no third-party DNS lookup; "unknown" is the existing answer when the lookup fails.
+  const existsInPublicDns = (_hostname: string) => Effect.succeed<boolean | null>(null);
 
   const probeEndpoint = Effect.fn("ConnectReachability.probeEndpoint")(
     function* (hostname: string) {
