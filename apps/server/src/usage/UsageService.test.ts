@@ -246,6 +246,7 @@ const layerService = (input: {
         ANTIGRAVITY_DATA_DIR: NodePath.join(input.home, "antigravity"),
         XDG_CONFIG_HOME: NodePath.join(input.home, "config"),
         APPDATA: NodePath.join(input.home, "config"),
+        T3CODE_USAGE_RATES_FETCH: "1",
         ...input.environment,
       }),
     ),
@@ -526,6 +527,33 @@ describe("Codex usage history", () => {
 });
 
 describe("UsageService", () => {
+  it.effect("does not fetch third-party pricing unless enabled", () =>
+    Effect.gen(function* () {
+      const { home, settings } = yield* setup;
+      const fetched: Array<string> = [];
+      yield* Effect.gen(function* () {
+        const service = yield* UsageService.make.pipe(
+          Effect.provideService(CodexUsageHistory.CodexUsageHistory, {
+            resolve: () => Effect.succeed(new Map()),
+          }),
+        );
+        const pricing = yield* service.refreshRates;
+        assert.strictEqual(pricing.status, "unavailable");
+        assert.deepStrictEqual(fetched, []);
+      }).pipe(
+        Effect.provide(
+          layerService({
+            prefix: "rates-disabled",
+            home,
+            settings,
+            environment: { T3CODE_USAGE_RATES_FETCH: "0" },
+            onRatesFetch: (request) => fetched.push(request.url),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps pricing metadata paired with the rates used during a concurrent refresh", () =>
     Effect.gen(function* () {
       const { home, settings } = yield* setup;

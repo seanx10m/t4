@@ -10,6 +10,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as ServerConfig from "../config.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ModelManifest from "./ModelManifest.ts";
 
@@ -258,14 +259,43 @@ const layerService = (input: {
   readonly prefix: string;
   readonly response: () => Response;
   readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
+  readonly remoteUrl?: string | null;
 }) =>
   ServerConfig.layerTest(process.cwd(), { prefix: input.prefix }).pipe(
     Layer.provideMerge(NodeServices.layer),
     Layer.provideMerge(ServerSettings.layerTest(input.settings ?? {})),
     Layer.provideMerge(layerHttpClient(input.response)),
+    Layer.provideMerge(
+      Layer.succeed(
+        HostProcess.Environment,
+        input.remoteUrl === null
+          ? {}
+          : { T3CODE_MODEL_MANIFEST_URL: input.remoteUrl ?? "https://manifest.test/m.json" },
+      ),
+    ),
   );
 
 describe("ModelManifest service", () => {
+  it.effect("makes no network request unless a manifest URL is configured", () => {
+    let requests = 0;
+    return Effect.gen(function* () {
+      const service = yield* ModelManifest.make;
+      assert.deepStrictEqual(yield* service.forceRefresh, ModelManifest.BUNDLED_MODEL_MANIFEST);
+      assert.strictEqual(requests, 0);
+    }).pipe(
+      Effect.provide(
+        layerService({
+          prefix: "manifest-no-fetch-",
+          remoteUrl: null,
+          response: () => {
+            requests += 1;
+            return Response.json(REMOTE_MANIFEST);
+          },
+        }),
+      ),
+    );
+  });
+
   it.effect("prefers a fetched manifest over the bundle and caches it to disk", () =>
     Effect.gen(function* () {
       const service = yield* ModelManifest.make;
