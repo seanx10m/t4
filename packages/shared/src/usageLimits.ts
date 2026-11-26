@@ -75,6 +75,70 @@ export function exhaustedUsageWindow(
   }
 }
 
+export interface ClaudeFailoverTarget {
+  readonly provider: ServerProvider;
+  readonly modelSelection: ModelSelection;
+  /** Highest used percent across the account's windows, or null when it reports none. */
+  readonly usedPercent: number | null;
+}
+
+/**
+ * Other Claude accounts a limited thread can continue on, least used first. Accounts that report
+ * no usage rank after those that do. `excluded` holds instances already tried for the run.
+ */
+export function claudeFailoverTargets(input: {
+  readonly providers: readonly ServerProvider[];
+  readonly current: ModelSelection;
+  readonly excluded?: ReadonlySet<string>;
+  readonly now: number;
+  readonly settings?: ServerSettings;
+  readonly projectId?: ProjectId | null;
+}): readonly ClaudeFailoverTarget[] {
+  const currentDriver = input.providers.find(
+    (entry) => entry.instanceId === input.current.instanceId,
+  )?.driver;
+  if (currentDriver !== "claudeAgent") return [];
+  const targets: ClaudeFailoverTarget[] = [];
+  for (const provider of input.providers) {
+    if (
+      provider.driver !== currentDriver ||
+      provider.instanceId === input.current.instanceId ||
+      input.excluded?.has(provider.instanceId) ||
+      !provider.enabled ||
+      !provider.installed ||
+      provider.auth.status === "unauthenticated" ||
+      !isProviderAvailable(provider) ||
+      (input.settings &&
+        !resolveProjectProviderInstanceEnabled(
+          input.settings,
+          input.projectId ?? null,
+          provider.instanceId,
+        ))
+    ) {
+      continue;
+    }
+    const sameModel = provider.models.some((model) => model.slug === input.current.model);
+    const model = sameModel
+      ? input.current.model
+      : (provider.models.find((entry) => entry.isDefault) ?? provider.models[0])?.slug;
+    if (model === undefined || exhaustedUsageWindow(provider, input.now, model)) continue;
+    const windows = provider.usageLimits?.windows ?? [];
+    targets.push({
+      provider,
+      modelSelection: {
+        instanceId: provider.instanceId,
+        model,
+        ...(sameModel && input.current.options ? { options: input.current.options } : {}),
+      },
+      usedPercent: windows.length === 0 ? null : Math.max(...windows.map((w) => w.usedPercent)),
+    });
+  }
+  return [...targets].sort(
+    (a, b) =>
+      (a.usedPercent ?? Number.POSITIVE_INFINITY) - (b.usedPercent ?? Number.POSITIVE_INFINITY),
+  );
+}
+
 export function resolveNewThreadModelSelection(input: {
   readonly defaultSelection: ModelSelection | null;
   readonly explicitSelection?: ModelSelection | null;

@@ -12,6 +12,7 @@ import {
   type LimitAccount,
   displayLimitWindows,
   cursorUsageWindowDetails,
+  claudeFailoverTargets,
   collectProviderUsageLimits,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
@@ -1835,5 +1836,76 @@ describe("ChatGPT sharing presentation", () => {
         auth: { status: "unauthenticated", subscriptionSharing: true },
       }),
     ).toBe(false);
+  });
+});
+
+describe("claudeFailoverTargets", () => {
+  const claude = (id: string, usedPercent?: number, overrides: Partial<ServerProvider> = {}) =>
+    provider({
+      instanceId: ProviderInstanceId.make(id),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      models: [
+        { slug: "claude-fable-5-1", name: "Fable", isCustom: false, capabilities: null },
+        {
+          slug: "claude-opus-5-5",
+          name: "Opus",
+          isCustom: false,
+          isDefault: true,
+          capabilities: null,
+        },
+      ],
+      ...(usedPercent === undefined
+        ? {}
+        : { usageLimits: { checkedAt: window.resetsAt, windows: [{ ...window, usedPercent }] } }),
+      ...overrides,
+    });
+  const current = {
+    instanceId: ProviderInstanceId.make("a"),
+    model: "claude-fable-5-1",
+    options: [{ id: "effort", value: "high" }],
+  } as const;
+  const base = { current, now, providers: [] as ServerProvider[] };
+  const ids = (providers: ServerProvider[], extra = {}) =>
+    claudeFailoverTargets({ ...base, providers, ...extra }).map((t) => t.provider.instanceId);
+
+  it("ranks least used first, unknown usage last, and skips limited, current and excluded", () => {
+    const providers = [
+      claude("a", 100),
+      claude("b", 70),
+      claude("c", 10),
+      claude("d"),
+      claude("e", 100),
+      claude("f", 5),
+      provider({ instanceId: ProviderInstanceId.make("codex") }),
+    ];
+    expect(ids(providers, { excluded: new Set(["f"]) })).toEqual(["c", "b", "d"]);
+  });
+
+  it("keeps the model and options, or falls back to the target default without options", () => {
+    const [same] = claudeFailoverTargets({
+      ...base,
+      providers: [claude("a", 100), claude("b", 1)],
+    });
+    expect(same?.modelSelection).toEqual({ ...current, instanceId: "b" });
+    const [other] = claudeFailoverTargets({
+      ...base,
+      providers: [
+        claude("a", 100),
+        claude("b", 1, {
+          models: [{ slug: "claude-x", name: "X", isCustom: false, capabilities: null }],
+        }),
+      ],
+    });
+    expect(other?.modelSelection).toEqual({ instanceId: "b", model: "claude-x" });
+  });
+
+  it("offers nothing when the current instance is not Claude", () => {
+    expect(
+      claudeFailoverTargets({
+        ...base,
+        current: { instanceId: ProviderInstanceId.make("codex"), model: "m" },
+        providers: [provider({}), claude("b", 1)],
+      }),
+    ).toEqual([]);
   });
 });

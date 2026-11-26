@@ -2,6 +2,7 @@ import { T, msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m, type MessageResolver } from "~/i18n/messages";
 import {
+  type ModelSelection,
   type OrchestrationV2LimitRecovery,
   type OrchestrationV2LimitRecoveryUpdate,
   type RunId,
@@ -35,6 +36,9 @@ type RecoveryProps = {
   recovery: OrchestrationV2LimitRecovery | null;
   timestampFormat: TimestampFormat;
   onChange: (recovery: OrchestrationV2LimitRecoveryUpdate) => Promise<void>;
+  /** Other Claude accounts to continue on, best first. Empty hides the action. */
+  failoverTargets?: readonly { readonly label: string; readonly modelSelection: ModelSelection }[];
+  onContinueOn?: (modelSelection: ModelSelection) => void;
 };
 
 export function usageLimitRecoveryBannerItem(
@@ -59,9 +63,22 @@ export function usageLimitRecoveryBannerItem(
     canSchedule && recovery?.runId === runId && recovery.resetAt === resetAt && recovery.autoResume;
   const workspaceLimit = errorCode === CHATGPT_WORKSPACE_USAGE_LIMIT_CODE;
   const chatGptLimit = workspaceLimit || errorCode === CHATGPT_USAGE_LIMIT_CODE;
-  const recoveryActions = canSchedule ? (
-    <RecoveryActions key={`${runId}:${resetAt}`} {...props} />
-  ) : null;
+  const failoverTargets = !settled && !requestPending ? (props.failoverTargets ?? []) : [];
+  const recoveryActions =
+    canSchedule || failoverTargets.length > 0 ? (
+      <>
+        {canSchedule ? <RecoveryActions key={`${runId}:${resetAt}`} {...props} /> : null}
+        {failoverTargets.slice(0, 3).map((target) => (
+          <InlineButton
+            key={target.modelSelection.instanceId}
+            touchTarget="padded"
+            onClick={() => props.onContinueOn?.(target.modelSelection)}
+          >
+            {resolve(msg("Continue on {account}", { account: target.label }))}
+          </InlineButton>
+        ))}
+      </>
+    ) : null;
   const displayAt =
     resumes && resetAt && snoozedUntil && Date.parse(snoozedUntil) > Date.parse(resetAt)
       ? snoozedUntil
