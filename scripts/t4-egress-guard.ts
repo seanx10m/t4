@@ -49,6 +49,8 @@ export function classify(host: string, list: EgressList): "denied" | "allowed" |
   return allowed.some((p) => matches(host, p)) ? "allowed" : "unreviewed";
 }
 
+const print = (line: string) => process.stdout.write(`${line}\n`);
+
 function main() {
   const list = JSON.parse(NodeFS.readFileSync(listPath, "utf8")) as EgressList;
   const files = NodeChildProcess.execFileSync("git", ["ls-files", "-z", "--", ...RUNTIME_PATHS], {
@@ -82,14 +84,14 @@ function main() {
   }
 
   if (found.size === 0) {
-    console.log(`t4 egress guard: ${files.length} files clean`);
+    print(`t4 egress guard: ${files.length} files clean`);
     return;
   }
   for (const [key, where] of [...found].sort()) {
     const [verdict, host] = key.split("\t");
-    console.log(`${verdict}: ${host}\n  ${[...where].slice(0, 5).join("\n  ")}`);
+    print(`${verdict}: ${host}\n  ${[...where].slice(0, 5).join("\n  ")}`);
   }
-  console.log(
+  print(
     "\nDenied hosts must be removed. Unreviewed hosts: confirm they are provider, user-owned or link-only,\nthen add them to scripts/t4-egress-allowlist.json under the right category.",
   );
   process.exitCode = 1;
