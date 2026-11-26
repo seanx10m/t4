@@ -549,3 +549,7 @@ export function readResponseSubagents(
       "Agent",
   }));
 }
+
+export function readThreadProjection(ref: ScopedThreadRef): EnvironmentThread | null {
+  return appAtomRegistry.get(environmentThreadDetails.threadAtom(ref));
+}
