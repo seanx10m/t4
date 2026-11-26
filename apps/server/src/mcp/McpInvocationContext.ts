@@ -167,11 +167,13 @@ export interface McpInvocationScope {
  * A known `title` labels the chip for clients that cannot load this environment's threads.
  */
 export const threadLinkFor = (
-  scope: Pick<McpInvocationScope, "environmentId" | "client">,
+  scope: Pick<McpInvocationScope, "environmentId" | "client" | "origin">,
   threadId: ThreadId,
   title?: string,
 ): string => {
-  const hostedAppUrl = scope.client?.hostedAppUrl;
+  // T4: no hosted app. Outside clients get a link on the origin their request reached.
+  const hostedAppUrl =
+    scope.client?.hostedAppUrl ?? (scope.client?.linked === true ? undefined : scope.origin);
   const ref = { environmentId: scope.environmentId, threadId };
   return hostedAppUrl === undefined
     ? formatThreadLink(ref, title)
