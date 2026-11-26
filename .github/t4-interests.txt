@@ -1,0 +1,18 @@
+# Upstream commit subjects matching any line (case-insensitive regex) are
+# listed first in the daily sync PR. Edit freely.
+claude
+codex
+mobile
+ios
+ssh
+tailscale
+provider
+mcp
+usage limit
+resume
+worktree
+checkpoint
+terminal
+security
+perf
+desktop
