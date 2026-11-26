@@ -104,7 +104,6 @@ import {
   threadTraversalDirectionFromCommand,
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
-import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -3021,20 +3020,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : null,
     );
   });
-  const readRoutePanelsOpen = useStableCallback(() => ({
-    terminalOpen: routeTerminalOpen,
-    previewOpen:
-      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, routeThreadRef) ===
-      "preview",
-  }));
+  const readShortcutContext = useStableCallback(() => threadShortcutContext(routeThreadRef));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the capture-phase project filter shortcut while the sidebar is mounted
   useEffect(
     () =>
       registerCommands(
         { "sidebar.filterByProject": onFilterByProjectShortcut },
-        { capture: true, context: readRoutePanelsOpen },
+        { capture: true, context: readShortcutContext },
       ),
-    [onFilterByProjectShortcut, readRoutePanelsOpen],
+    [onFilterByProjectShortcut, readShortcutContext],
   );
 
   const newThreadShortcutLabel =
@@ -3049,8 +3043,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const projectFilterLabel =
     scopedProjectGroups.length > 0
-      ? `Filter threads by project: ${scopedProjectGroups.map((project) => project.displayName).join(", ")}`
-      : "Filter threads by project";
+      ? gt("Filter threads by project: {projects}", {
+          projects: scopedProjectGroups.map((project) => project.displayName).join(", "),
+        })
+      : gt("Filter threads by project");
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
