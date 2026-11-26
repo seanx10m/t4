@@ -2697,6 +2697,9 @@ export function resolveDesktopRuntimeDependencies(
   );
 }
 
+// T4: updates come only from Sean's own repository unless a build overrides it.
+const T4_DEFAULT_UPDATE_REPOSITORY = "seanx10m/t4";
+
 export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig")(function* (
   updateChannel: "latest" | "nightly",
 ) {
@@ -2707,9 +2710,8 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
   const rawRepo = (
     Option.getOrUndefined(env.updateRepository)?.trim() ||
     Option.getOrUndefined(env.githubRepository)?.trim() ||
-    ""
+    T4_DEFAULT_UPDATE_REPOSITORY
   ).trim();
-  if (!rawRepo) return undefined;
 
   const [owner, repo, ...rest] = rawRepo.split("/");
   if (!owner || !repo || rest.length > 0) return undefined;
