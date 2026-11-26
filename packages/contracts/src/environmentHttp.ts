@@ -59,6 +59,8 @@ import {
   CloudSpeechModelId,
   CloudSpeechModels,
   CloudSpeechProvider,
+  CloudSpeechSynthesisRequest,
+  CloudSpeechSynthesisResult,
   EnvironmentSpeechAccelerationRequest,
   EnvironmentSpeechModelLinkRequest,
   EnvironmentSpeechModelRequest,
@@ -885,6 +887,14 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
     })
       .middleware(EnvironmentVoiceBodyLimit)
       .middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("synthesizeCloud", "/api/voice/cloud/openai/speak", {
+      headers: OptionalBearerHeaders,
+      payload: CloudSpeechSynthesisRequest,
+      success: CloudSpeechSynthesisResult,
+      error: [...EnvironmentScopedOperationErrors, CloudSpeechError],
+    }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
     HttpApiEndpoint.get("status", "/api/voice/status", {

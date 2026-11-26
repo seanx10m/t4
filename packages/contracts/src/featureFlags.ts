@@ -19,6 +19,7 @@ export const FEATURE_FLAGS = {
   "composer.runtime-mode": { group: "composer", description: "Runtime mode picker" },
   "composer.plan-mode": { group: "composer", description: "Plan interaction mode" },
   "composer.terminal-context": { group: "composer", description: "Terminal selections as context" },
+  "voice.readAloud": { group: "voice", description: "Read assistant messages aloud" },
   "settings.source-control": { group: "settings", description: "Source control settings" },
   "settings.worktrees": { group: "settings", description: "Worktree settings" },
   "settings.keybindings": { group: "settings", description: "Keybindings settings" },
