@@ -79,8 +79,8 @@ export type ReadAloudEngineId = "system" | "openai" | "local";
 
 export const READ_ALOUD_ENGINES: ReadonlyArray<{
   id: ReadAloudEngineId;
-  label: ReturnType<typeof msg>;
-  description: ReturnType<typeof msg>;
+  label: string;
+  description: string;
   /** A planned engine is listed but cannot be picked yet. */
   planned?: true;
 }> = [
