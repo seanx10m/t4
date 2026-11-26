@@ -198,3 +198,39 @@ it.effect("removing a key while a catalog read is pending prevents the upload", 
     expect(exit._tag).toBe("Failure");
   }),
 );
+
+it.effect("synthesizes read-aloud audio with the saved OpenAI key and no other", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(
+      async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }),
+    );
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(
+            Layer.mock(SecretResolver.SecretResolver)({
+              read: () => Effect.succeed([undefined]),
+              label: () => Effect.succeed("Work"),
+              invalidate: () => Effect.void,
+            }),
+          ),
+        ),
+      ),
+    );
+    const speak = service
+      .synthesize("Hello.")
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    yield* service.setKey("xai", Redacted.make("other"));
+    expect((yield* Effect.flip(speak))._tag).toBe("CloudSpeechError");
+    expect(upstream).not.toHaveBeenCalled();
+    yield* service.setKey("openai", Redacted.make("chosen"));
+    expect(yield* speak).toEqual({ audioBase64: "AQID", mimeType: "audio/mpeg" });
+    const [url, init] = upstream.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.openai.com/v1/audio/speech");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer chosen");
+    upstream.mockResolvedValueOnce(new Response("nope", { status: 401 }));
+    expect(yield* Effect.flip(speak)).toMatchObject({ reason: "rejected-key" });
+  }),
+);

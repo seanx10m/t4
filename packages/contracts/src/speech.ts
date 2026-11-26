@@ -272,6 +272,19 @@ export type EnvironmentSpeechStatus = typeof EnvironmentSpeechStatus.Type;
 
 export const EnvironmentSpeechTranscriptionResult = Schema.Struct({ text: Schema.String });
 
+/** t4 fork: text spoken through the environment's cloud key (OpenAI-compatible /v1/audio/speech). */
+const CLOUD_SPEECH_SYNTHESIS_MAX_CHARS = 4000;
+export const CloudSpeechSynthesisRequest = Schema.Struct({
+  text: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CLOUD_SPEECH_SYNTHESIS_MAX_CHARS),
+  ),
+});
+export const CloudSpeechSynthesisResult = Schema.Struct({
+  audioBase64: Schema.String,
+  mimeType: Schema.String,
+});
+
 export const EnvironmentSpeechAccelerationRequest = Schema.Struct({
   acceleration: SpeechAcceleration,
 });

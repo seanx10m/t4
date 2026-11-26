@@ -83,10 +83,13 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  Volume2Icon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
+import { useFeature } from "../state/features";
+import { canReadLatestAloud, readLatestAloud } from "../voice/readLatestCommand";
 import {
   useDeferredValue,
   useEffect,
@@ -516,6 +519,7 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
+  const readAloudEnabled = useFeature("voice.readAloud", activeThread?.environmentId ?? null);
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
@@ -1390,6 +1394,23 @@ function OpenCommandPaletteDialog(props: {
       icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "chat.newWithoutProject",
       run: () => startScratchThread(scratchTargetEnvironmentId),
+    });
+  }
+
+  const readAloudThreadRef = activeThread
+    ? scopeThreadRef(activeThread.environmentId, activeThread.id)
+    : null;
+  if (readAloudEnabled && canReadLatestAloud(readAloudThreadRef)) {
+    actionItems.push({
+      kind: "action",
+      value: "action:read-latest-aloud",
+      searchTerms: ["read", "aloud", "speak", "listen", "voice", "latest", "message"],
+      title: gt("Read latest message aloud"),
+      icon: <Volume2Icon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "message.readLatestAloud",
+      run: async () => {
+        readLatestAloud(readAloudThreadRef);
+      },
     });
   }
 
