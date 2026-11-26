@@ -31,6 +31,8 @@ export class CliInstallError extends Schema.TaggedError<CliInstallError>()("CliI
 }
 
 /** `<T3 home>/runtime/versions/<version>/t3`: the layout the install scripts and npm launcher share. */
+const RELEASES_URL = "https://github.com/seanx10m/t4/releases/latest";
+
 const standaloneRuntime = Effect.gen(function* () {
   const path = yield* Path.Path;
   if (!(yield* HostProcess.IsExecutable)) return Option.none();
@@ -53,11 +55,8 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
   const runtime = yield* standaloneRuntime;
   const windows = platform === "win32";
   if (Option.isNone(runtime)) {
-    const script = windows
-      ? "irm https://t3.codes/install.ps1 | iex"
-      : "curl -fsSL https://t3.codes/install.sh | sh";
     return yield* new CliInstallError({
-      reason: `Only the standalone t3 can install itself. Use \`${script}\`, or Settings in the desktop app.`,
+      reason: `Only the standalone t3 can install itself. Download it from ${RELEASES_URL}, or use Settings in the desktop app.`,
     });
   }
   const { executable, versionsDir, runtimeDir } = runtime.value;

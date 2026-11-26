@@ -13,7 +13,7 @@ describe("hostedPairing", () => {
   });
 
   it("reads hosted pairing host and query token parameters", () => {
-    const url = new URL("https://app.t3.codes/pair?host=100.64.1.2:3773&token=ABCD1234");
+    const url = new URL("https://hosted-app.t4.invalid/pair?host=100.64.1.2:3773&token=ABCD1234");
 
     expect(readHostedPairingRequest(url)).toEqual({
       host: "100.64.1.2:3773",
@@ -26,7 +26,7 @@ describe("hostedPairing", () => {
   it("never reports a hosted static app and links to its own origin", () => {
     vi.stubGlobal("window", { location: new URL("https://box.tailnet.ts.net:3773/") });
 
-    expect(isHostedStaticApp(new URL("https://app.t3.codes/"))).toBe(false);
+    expect(isHostedStaticApp(new URL("https://hosted-app.t4.invalid/"))).toBe(false);
     expect(configuredHostedAppUrl()).toBe("https://box.tailnet.ts.net:3773");
   });
 });
