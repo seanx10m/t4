@@ -143,13 +143,23 @@ export const claudeLocalSettingsDirectory = Effect.fn("claudeLocalSettingsDirect
   }
 });
 
+// Claude Code finds a session transcript at <CLAUDE_CONFIG_DIR>/projects/<cwd>/<id>.jsonl, so homes
+// whose projects/ resolve to one directory (a symlink to a shared store) can resume each other's
+// sessions. A home with no projects/ yet falls back to its own path.
 export const makeClaudeContinuationGroupKey = Effect.fn("makeClaudeContinuationGroupKey")(
   function* (
     config: Pick<ClaudeSettings, "homePath">,
     environment?: NodeJS.ProcessEnv,
-  ): Effect.fn.Return<string, never, Path.Path> {
+  ): Effect.fn.Return<string, never, Path.Path | FileSystem.FileSystem> {
+    const path = yield* Path.Path;
+    const fileSystem = yield* FileSystem.FileSystem;
     const resolvedHomePath = yield* resolveClaudeHomePath(config, environment);
-    return `claude:home:${resolvedHomePath}`;
+    const store = yield* fileSystem
+      .realPath(path.join(resolvedHomePath, "projects"))
+      .pipe(Effect.option);
+    return store._tag === "Some"
+      ? `claude:store:${store.value}`
+      : `claude:home:${resolvedHomePath}`;
   },
 );
 

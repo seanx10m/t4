@@ -49,6 +49,27 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
       }),
     );
 
+    it.effect("gives homes that share one projects store the same continuation key", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fileSystem.makeTempDirectoryScoped();
+        const store = path.join(root, "store");
+        const homeA = path.join(root, "a");
+        const homeB = path.join(root, "b");
+        const homeC = path.join(root, "c");
+        yield* Effect.forEach([store, homeA, homeB, homeC, path.join(homeC, "projects")], (dir) =>
+          fileSystem.makeDirectory(dir, { recursive: true }),
+        );
+        yield* fileSystem.symlink(store, path.join(homeA, "projects"));
+        yield* fileSystem.symlink(store, path.join(homeB, "projects"));
+
+        const keyA = yield* makeClaudeContinuationGroupKey({ homePath: homeA });
+        expect(yield* makeClaudeContinuationGroupKey({ homePath: homeB })).toBe(keyA);
+        expect(yield* makeClaudeContinuationGroupKey({ homePath: homeC })).not.toBe(keyA);
+      }).pipe(Effect.scoped),
+    );
+
     it.effect("separates capability probes by cwd", () =>
       Effect.gen(function* () {
         const config = { binaryPath: "claude", homePath: "" };
