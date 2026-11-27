@@ -83,10 +83,13 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  Volume2Icon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
+import { useFeature } from "../state/features";
+import { canReadLatestAloud, readLatestAloud } from "../voice/readLatestCommand";
 import {
   useDeferredValue,
   useEffect,
@@ -516,6 +519,7 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
+  const readAloudEnabled = useFeature("voice.readAloud", activeThread?.environmentId ?? null);
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
@@ -1393,13 +1397,30 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  const readAloudThreadRef = activeThread
+    ? scopeThreadRef(activeThread.environmentId, activeThread.id)
+    : null;
+  if (readAloudEnabled && canReadLatestAloud(readAloudThreadRef)) {
+    actionItems.push({
+      kind: "action",
+      value: "action:read-latest-aloud",
+      searchTerms: ["read", "aloud", "speak", "listen", "voice", "latest", "message"],
+      title: gt("Read latest message aloud"),
+      icon: <Volume2Icon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "message.readLatestAloud",
+      run: async () => {
+        readLatestAloud(readAloudThreadRef);
+      },
+    });
+  }
+
   if (triageEnvironmentId !== null && canTriage) {
     actionItems.push({
       kind: "action",
       value: "action:triage",
       searchTerms: ["triage", "bug", "issue", "report", "broken", "debug", "help", "support"],
       title: gt("Triage an issue"),
-      description: gt("An agent investigates a T3 Code problem and helps file an issue"),
+      description: gt("An agent investigates a T4 Code problem and helps file an issue"),
       icon: <BugIcon className={ITEM_ICON_CLASS} />,
       run: () => startTriage(triageEnvironmentId),
     });
@@ -1737,7 +1758,7 @@ function OpenCommandPaletteDialog(props: {
       "openclaw",
       "hermes",
     ],
-    title: gt("Use T3 Code in another app (MCP)"),
+    title: gt("Use T4 Code in another app (MCP)"),
     icon: <PlugIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       openUseInAnotherApp(

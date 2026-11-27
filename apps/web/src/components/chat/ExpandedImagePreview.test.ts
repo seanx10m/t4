@@ -8,8 +8,8 @@ describe("resolveMarkdownMediaPreview", () => {
   });
 
   it.each([
-    ["t3code:", "https:"],
-    ["t3code-dev:", "https:"],
+    ["t4code:", "https:"],
+    ["t4code-dev:", "https:"],
     ["http:", "http:"],
     ["https:", "https:"],
   ])(

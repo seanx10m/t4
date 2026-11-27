@@ -395,6 +395,8 @@ export function applyServerSettingsPatch(
     setModelsHidden,
     setProviderModelOrder,
     providerModelPreferences,
+    // Replaced whole: deepMerge would merge arrays index by index.
+    providerOrder,
     automaticGitFetchInterval,
     providerHealthRefreshInterval,
     backgroundActivityProfile,
@@ -506,6 +508,7 @@ export function applyServerSettingsPatch(
     ...next,
     favorites,
     providerModelPreferences: nextModelPreferences,
+    ...(providerOrder === undefined ? {} : { providerOrder: [...providerOrder] }),
     ...(worktreeCleanupPatch === undefined
       ? {}
       : {

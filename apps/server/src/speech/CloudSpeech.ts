@@ -32,6 +32,7 @@ const endpoints = {
   xai: { url: "https://api.x.ai/v1/stt", model: "grok-voice-transcribe-2.0" },
   openrouter: { url: "https://openrouter.ai/api/v1/audio/transcriptions" },
 };
+const OPENAI_SPEECH_URL = "https://api.openai.com/v1/audio/speech";
 const OPENROUTER_CATALOG_URL =
   "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
 const isApiKey = Schema.is(CloudSpeechApiKey);
@@ -117,6 +118,13 @@ export class CloudSpeech extends Context.Service<
       options: SpeechTranscriptionOptions,
       model?: string | undefined,
     ) => Effect.Effect<string, CloudSpeechError | SpeechInvalidAudioError | ServerSettingsError>;
+    /** t4 fork: read-aloud audio from the OpenAI key stored for dictation. */
+    readonly synthesize: (
+      text: string,
+    ) => Effect.Effect<
+      { readonly audioBase64: string; readonly mimeType: string },
+      CloudSpeechError | ServerSettingsError
+    >;
   }
 >()("t3/speech/CloudSpeech") {}
 
@@ -253,6 +261,39 @@ export const layer = Layer.effect(
           }),
         ),
     );
-    return CloudSpeech.of({ configured, models, setKey, transcribe });
+    const synthesize = Effect.fn("CloudSpeech.synthesize")(function* (text: string) {
+      const provider = "openai";
+      const source = (yield* credentials)[provider];
+      if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
+      if (isSecretReference(source)) yield* resolver.invalidate([source]);
+      const unreadable = () => new CloudSpeechError({ provider, reason: "unreadable-key" });
+      const key = yield* requireSettingsSecret(resolver, source).pipe(Effect.mapError(unreadable));
+      if (!isApiKey(key)) return yield* unreadable();
+      const unavailable = () => new CloudSpeechError({ provider, reason: "unavailable" });
+      const response = yield* execute(
+        HttpClientRequest.post(OPENAI_SPEECH_URL).pipe(
+          HttpClientRequest.bearerToken(Redacted.make(key)),
+          HttpClientRequest.bodyJsonUnsafe({
+            model: "gpt-4o-mini-tts",
+            voice: "alloy",
+            input: text,
+            response_format: "mp3",
+          }),
+        ),
+      ).pipe(Effect.mapError(unavailable));
+      if (response.status < 200 || response.status >= 300)
+        return yield* new CloudSpeechError({
+          provider,
+          reason:
+            response.status === 429
+              ? "rate-limit"
+              : [401, 402, 403].includes(response.status)
+                ? "rejected-key"
+                : "unavailable",
+        });
+      const audio = yield* response.arrayBuffer.pipe(Effect.mapError(unavailable));
+      return { audioBase64: Buffer.from(audio).toString("base64"), mimeType: "audio/mpeg" };
+    });
+    return CloudSpeech.of({ configured, models, setKey, transcribe, synthesize });
   }),
 );

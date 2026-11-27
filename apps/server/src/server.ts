@@ -336,14 +336,12 @@ const layerResourceDiagnostics = Layer.mergeAll(
 const layerRelayClient = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
-    const policy = yield* ManagedPolicy.ManagedPolicy;
     const layerCloudflared = RelayClient.layerCloudflared({ baseDir: config.baseDir });
-    if (ManagedLimits.allowsConnect(policy)) return layerCloudflared;
-    // The connector only carries T3 Connect, so a policy without Connect never installs one.
-    const refused = Effect.fn("RelayClient.installRefusedByPolicy")(function* () {
+    // T4: the connector only carries T3 Connect, which T4 never has, so it is never downloaded.
+    const refused = Effect.fn("RelayClient.installRefused")(function* () {
       return yield* new RelayClient.RelayClientInstallError({
         reason: "managed_by_policy",
-        message: ManagedLimits.refuseConnect(policy).message,
+        message: "T3 Connect is not available in T4.",
       });
     });
     return Layer.effect(
@@ -358,7 +356,7 @@ const layerRelayClient = Layer.unwrap(
       }),
     ).pipe(Layer.provide(layerCloudflared));
   }),
-).pipe(Layer.provide(ManagedPolicy.layer));
+);
 
 // NodeServices and NodeHttpServer each output Node's own spawner, so each is followed by this one.
 const layerSpawner = SpawnWorker.layerServer.pipe(Layer.provide(NodeServices.layer));
@@ -930,7 +928,7 @@ const layerMakeRoutes = Layer.mergeAll(
 const layerMakeServer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
-    // Before anything opens the database: one server per T3 home.
+    // Before anything opens the database: one server per T4 home.
     const ownership = yield* ServerOwnership.acquireServerOwnership(config.serverRuntimeStatePath);
     const activation = yield* Deferred.make<void>();
     const awaitActivation = Deferred.await(activation);

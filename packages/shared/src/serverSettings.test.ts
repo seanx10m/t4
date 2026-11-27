@@ -978,6 +978,15 @@ describe("synchronized model preferences", () => {
     ).toEqual({ hiddenModels: ["luna", "sol"], modelOrder: [] });
   });
 
+  it("replaces the provider order whole, including shrinking it", () => {
+    const [a, b, c] = ["codex", "claudeAgent", "cursor"].map((id) => ProviderInstanceId.make(id));
+    const three = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      providerOrder: [a!, b!, c!],
+    });
+    expect(three.providerOrder).toEqual([a, b, c]);
+    expect(applyServerSettingsPatch(three, { providerOrder: [c!] }).providerOrder).toEqual([c]);
+  });
+
   it("migrates saved lists independently without claiming empty legacy lists", () => {
     expect(modelPreferencesMigrationPatch(DEFAULT_SERVER_SETTINGS, {})).toBeNull();
     const patch = modelPreferencesMigrationPatch(DEFAULT_SERVER_SETTINGS, legacy)!;

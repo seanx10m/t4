@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
 import {
+  hasCloudPublicConfig,
   hostedAppUrlConfig,
   makeCloudCliOAuthConfig,
   makeRelayUrlConfig,
@@ -76,6 +77,21 @@ it("product opt-out disables relay tracing with either built-in or runtime crede
         T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: "runtime-token",
       },
       fallback,
+    ),
+    null,
+  );
+});
+
+it("T4 keeps cloud config off and exports no relay spans even with full credentials", () => {
+  assert.isFalse(hasCloudPublicConfig);
+  assert.equal(
+    resolveRelayClientTracingConfig(
+      {
+        T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: "https://runtime.example.test/v1/traces",
+        T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: "runtime-dataset",
+        T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: "runtime-token",
+      },
+      { tracesUrl: "", tracesDataset: "", tracesToken: "" },
     ),
     null,
   );

@@ -419,32 +419,22 @@ describe("ConnectReachability DNS failures", () => {
     }),
   );
 
-  // A local "not found" cached before the relay published the record looks like a missing
-  // record. Public DNS tells them apart.
-  it.effect("says whether the name exists in public DNS", () =>
+  // T4: no third-party DNS lookup, so a failed local lookup never asks a public resolver.
+  it.effect("never queries a public DNS resolver", () =>
     Effect.gen(function* () {
       using _connect = mockEdgeConnect();
-      for (const [lookupCode, dnsStatus, reason] of [
-        ["ENOTFOUND", 0, "old cached answer"],
-        ["ENOTFOUND", 3, "missing from public DNS"],
-        // The local resolver did not answer, so nothing it cached is to blame.
-        ["EAI_AGAIN", 0, "does not resolve from this machine"],
-      ] as const) {
-        const layer = reachabilityLayer(
-          (request) =>
-            request.url.startsWith("https://1.1.1.1/dns-query")
-              ? Effect.succeed({ status: 200, body: JSON.stringify({ Status: dnsStatus }) })
-              : lookupFailed(lookupCode),
-          () => Effect.succeed(false),
-        );
-        const result = yield* ConnectReachability.ConnectReachability.use(
-          (reachability) => reachability.check,
-        ).pipe(Effect.provide(layer));
-        expect(result).toMatchObject({
-          cause: "dns_failed",
-          reason: expect.stringContaining(reason),
-        });
-      }
+      const urls: Array<string> = [];
+      const layer = reachabilityLayer(
+        (request) => {
+          urls.push(request.url);
+          return lookupFailed("ENOTFOUND");
+        },
+        () => Effect.succeed(false),
+      );
+      yield* ConnectReachability.ConnectReachability.use((reachability) => reachability.check).pipe(
+        Effect.provide(layer),
+      );
+      expect(urls.some((url) => url.includes("dns-query"))).toBe(false);
     }),
   );
 });

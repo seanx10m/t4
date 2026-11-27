@@ -95,3 +95,18 @@ it("acts at an administrator's ceiling for a client approved above it", () => {
   expect(modes(scope("auto-accept-edits"), "auto").runtimeMode).toBe("auto-accept-edits");
   expect(modes(scope("full-access")).runtimeMode).toBe("full-access");
 });
+
+it("gives outside clients thread links on the origin they reached, never a hosted app", () => {
+  const environmentId = "environment" as never;
+  const threadId = "thread-1" as never;
+  const client = { sessionId: "s", label: "x", access: "full" } as never;
+  expect(
+    McpInvocationContext.threadLinkFor(
+      { environmentId, client, origin: "https://box.tailnet.ts.net" },
+      threadId,
+    ),
+  ).toBe("https://box.tailnet.ts.net/threads/environment/thread-1");
+  expect(McpInvocationContext.threadLinkFor({ environmentId, client: undefined }, threadId)).toBe(
+    "<t3-thread://v2/environment/thread-1>",
+  );
+});

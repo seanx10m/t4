@@ -1,0 +1,24 @@
+name: t4 Egress Guard
+
+# Fork-only. Fails when runtime source names a T3/analytics host or a host
+# not reviewed in scripts/t4-egress-allowlist.json.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  egress:
+    if: github.repository == 'seanx10m/t4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+      - run: node scripts/t4-egress-guard.ts
