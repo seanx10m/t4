@@ -1,6 +1,4 @@
-import Constants from "expo-constants";
 import { relayClerkTokenOptions } from "@t3tools/shared/relayAuth";
-import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Schema from "effect/Schema";
 
 export class CloudPublicConfigMissingError extends Schema.TaggedError<CloudPublicConfigMissingError>()(
@@ -29,48 +27,14 @@ export interface CloudPublicConfig {
   };
 }
 
-type UntrustedSection<T> = {
-  readonly [Key in keyof T]?: unknown;
-};
-
-type ExpoExtra =
-  | {
-      readonly [Section in keyof CloudPublicConfig]?: UntrustedSection<CloudPublicConfig[Section]>;
-    }
-  | undefined;
-
-function trimNonEmpty(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function normalizeSecureUrl(value: unknown): string | null {
-  const raw = trimNonEmpty(value);
-  if (raw === null) {
-    return null;
-  }
-  try {
-    const url = new URL(raw);
-    return url.protocol === "https:" ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
-export function resolveCloudPublicConfig(extra: ExpoExtra = Constants.expoConfig?.extra) {
+// T4: no T3 Connect relay, Clerk sign-in or trace export. Every consumer gates on these nulls,
+// so the cloud UI stays hidden and its backend stays inert even if a build sets the env vars.
+export function resolveCloudPublicConfig() {
   return {
-    clerk: {
-      publishableKey: trimNonEmpty(extra?.clerk?.publishableKey),
-      jwtTemplate: trimNonEmpty(extra?.clerk?.jwtTemplate),
-    },
-    relay: {
-      url: normalizeSecureRelayUrl(trimNonEmpty(extra?.relay?.url) ?? ""),
-    },
-    observability: {
-      tracesUrl: normalizeSecureUrl(extra?.observability?.tracesUrl),
-      tracesDataset: trimNonEmpty(extra?.observability?.tracesDataset),
-      tracesToken: trimNonEmpty(extra?.observability?.tracesToken),
-    },
-  } satisfies CloudPublicConfig;
+    clerk: { publishableKey: null, jwtTemplate: null },
+    relay: { url: null },
+    observability: { tracesUrl: null, tracesDataset: null, tracesToken: null },
+  };
 }
 
 export function hasCloudPublicConfig(): boolean {
