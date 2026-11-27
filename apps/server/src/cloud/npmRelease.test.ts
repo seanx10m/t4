@@ -43,7 +43,7 @@ const makeService = Effect.fnUntraced(function* (
   for (const name of ["npm", "npm.cmd"]) {
     yield* fs.writeFileString(path.join(npmBin, name), "", { mode: 0o755 });
   }
-  return yield* NpmRelease.make().pipe(
+  return yield* NpmRelease.make({ enabled: true }).pipe(
     Effect.provideService(ProcessRunner.ProcessRunner, { run }),
     Effect.provideService(HttpClient.HttpClient, publicRegistry),
     Effect.provideService(HostProcess.Environment, {
@@ -52,6 +52,18 @@ const makeService = Effect.fnUntraced(function* (
     }),
   );
 }, Effect.provide(NodeServices.layer));
+
+it.effect("performs no lookup unless enabled", () =>
+  Effect.gen(function* () {
+    const service = yield* NpmRelease.make().pipe(
+      Effect.provideService(ProcessRunner.ProcessRunner, {
+        run: () => Effect.die("must not run npm"),
+      }),
+      Effect.provideService(HttpClient.HttpClient, noPublicRegistry),
+    );
+    expect(yield* service.get({ version: "latest" } as never)).toBeNull();
+  }),
+);
 
 it.effect.each([
   {

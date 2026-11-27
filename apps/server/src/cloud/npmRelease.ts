@@ -55,7 +55,13 @@ function toRelease(spec: string, json: string) {
   });
 }
 
-export const make = Effect.fn("NpmRelease.make")(function* () {
+// T4: updates ship through the T4 GitHub releases, so the T3 npm package is never looked up.
+export const make = Effect.fn("NpmRelease.make")(function* (options?: {
+  readonly enabled: boolean;
+}) {
+  if (options?.enabled !== true) {
+    return NpmRelease.of({ get: () => Effect.succeed(null) });
+  }
   const runner = yield* ProcessRunner.ProcessRunner;
   const http = yield* HttpClient.HttpClient;
   const lookupPublic = Effect.fn("NpmRelease.lookupPublic")(function* (spec: string) {
