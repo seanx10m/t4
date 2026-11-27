@@ -572,6 +572,44 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
   );
 
+  it.effect("signs macOS builds with hardened runtime when T4_MAC_SIGN_IDENTITY is set", () =>
+    Effect.gen(function* () {
+      const local = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.0.33",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.include(local.mac as object, {
+        identity: "ABC123",
+        hardenedRuntime: true,
+        notarize: false,
+      });
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T4_MAC_SIGN_IDENTITY: "ABC123" } })),
+      ),
+    ),
+  );
+
+  it.effect("leaves macOS builds ad-hoc signed without T4_MAC_SIGN_IDENTITY", () =>
+    Effect.gen(function* () {
+      const adhoc = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.0.33",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.notProperty(adhoc.mac as object, "identity");
+    }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+  );
+
   it.effect("names the Electron window class in the Linux desktop entry", () =>
     Effect.gen(function* () {
       const linux = yield* createBuildConfig(
