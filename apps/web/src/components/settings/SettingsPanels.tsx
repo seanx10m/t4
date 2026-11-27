@@ -36,6 +36,7 @@ import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
+import { openImportAgentSessions, openT4Privacy } from "../../t4/t4Dialogs";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
@@ -2522,10 +2523,29 @@ export function AboutSettingsPanel() {
             }
           />
         )}
+        {primaryEnvironmentId === null ? null : (
+          <SettingsRow
+            {...setting("import-agent-sessions")}
+            description={gt("Bring Claude Code and Codex sessions into T4 as threads.")}
+            control={
+              <Button size="sm" variant="outline" onClick={openImportAgentSessions}>
+                <T context="verb, opens a dialog">Import</T>
+              </Button>
+            }
+          />
+        )}
       </SettingsSection>
 
       <SettingsSection id="legal" title={gt("Legal")}>
-        <SettingsRow {...setting("privacy-policy")} description={gt("T4 sends no usage data.")} />
+        <SettingsRow
+          {...setting("privacy-policy")}
+          description={gt("T4 sends no usage data.")}
+          control={
+            <Button size="sm" variant="outline" onClick={openT4Privacy}>
+              <T>What T4 talks to</T>
+            </Button>
+          }
+        />
         <SettingsRow
           {...setting("open-source-licenses")}
           description={gt("Notices for dependencies, assets, and optional tools used by T4 Code.")}

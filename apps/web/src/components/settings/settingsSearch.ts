@@ -964,10 +964,19 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("onboarding setup first run getting started agents import projects")],
   },
   {
-    id: "privacy-policy",
-    title: msg("Privacy policy"),
+    id: "import-agent-sessions",
+    title: msg("Import agent sessions"),
     to: "/settings/about",
-    searchTerms: [msg("telemetry analytics usage data tracking legal opt out")],
+    primaryEnvironmentOnly: true,
+    searchTerms: [msg("claude code codex resume history cli threads import")],
+  },
+  {
+    id: "privacy-policy",
+    title: msg("What T4 talks to"),
+    to: "/settings/about",
+    searchTerms: [
+      msg("privacy policy telemetry analytics usage data tracking network legal opt out"),
+    ],
   },
   {
     id: "telemetry-export",

@@ -117,7 +117,7 @@ import { cn } from "../../lib/utils";
 import { formatRelativeTime } from "../../timestampFormat";
 
 const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
-const SCAN_LIMIT_MESSAGE = msg(
+export const SCAN_LIMIT_MESSAGE = msg(
   "Scan limit reached. Some projects or conversations may be missing.",
 );
 
@@ -1441,7 +1441,7 @@ const IMPORT_PERMISSION_MESSAGE = msg("This connection cannot import projects or
 
 // Creates the selected projects, then imports each one's agent history. Owns retry state so a
 // second Start resumes instead of recreating projects.
-function useProjectImport({
+export function useProjectImport({
   scans,
   importSelection,
   onImportSelectionChange,
@@ -1719,7 +1719,7 @@ type ImportCandidate = AgentSessionProjectCandidate & {
   readonly key: string;
 };
 
-function ImportCandidateList({
+export function ImportCandidateList({
   candidates,
   selectedKeys,
   onSelectionChange,
@@ -1920,7 +1920,7 @@ const IMPORT_SOURCE_NAMES: Record<AgentSessionSource, string> = {
   codex: "Codex",
   pi: "Pi",
 };
-function useImportSourcesLabel() {
+export function useImportSourcesLabel() {
   return new Intl.ListFormat(useLocale(), { type: "conjunction" }).format(
     AgentSessionSource.literals.map((source) => IMPORT_SOURCE_NAMES[source]),
   );

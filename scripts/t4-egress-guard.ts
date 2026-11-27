@@ -51,7 +51,13 @@ export function classify(host: string, list: EgressList): "denied" | "allowed" |
 
 const print = (line: string) => process.stdout.write(`${line}\n`);
 
-function main() {
+export interface EgressScan {
+  readonly files: number;
+  /** verdict + host (or literal) -> files naming it. */
+  readonly found: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+export function scanEgress(): EgressScan {
   const list = JSON.parse(NodeFS.readFileSync(listPath, "utf8")) as EgressList;
   const files = NodeChildProcess.execFileSync("git", ["ls-files", "-z", "--", ...RUNTIME_PATHS], {
     cwd: root,
@@ -82,9 +88,13 @@ function main() {
       found.get(key)!.add(file);
     }
   }
+  return { files: files.length, found };
+}
 
+function main() {
+  const { files, found } = scanEgress();
   if (found.size === 0) {
-    print(`t4 egress guard: ${files.length} files clean`);
+    print(`t4 egress guard: ${files} files clean`);
     return;
   }
   for (const [key, where] of [...found].sort()) {

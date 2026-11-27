@@ -66,6 +66,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
+  DownloadIcon,
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
@@ -76,6 +77,7 @@ import {
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   MonitorIcon,
   PinIcon,
   PinOffIcon,
@@ -193,6 +195,7 @@ import {
   newProjectId,
 } from "../lib/utils";
 import { buildThreadRouteParams } from "../threadRoutes";
+import { openImportAgentSessions, openT4Privacy } from "../t4/t4Dialogs";
 import { useAvailableSettingsSearchItems } from "./settings/useAvailableSettingsSearchItems";
 import {
   applyWslEnvironmentConfiguration,
@@ -1806,6 +1809,28 @@ function OpenCommandPaletteDialog(props: {
     icon: <SettingsIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/settings" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:import-agent-sessions",
+    searchTerms: ["import", "agent sessions", "claude code", "codex", "resume", "history", "cli"],
+    title: gt("Import agent sessions"),
+    icon: <DownloadIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      openImportAgentSessions();
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:t4-privacy",
+    searchTerms: ["privacy", "telemetry", "analytics", "network", "egress", "t4", "talks to"],
+    title: gt("What T4 talks to"),
+    icon: <ShieldCheckIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      openT4Privacy();
     },
   });
 

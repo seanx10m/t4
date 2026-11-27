@@ -932,6 +932,34 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
+    // A config home often shares one projects dir with the default home through a symlink.
+    it.effect.skipIf(!symlinksSupported)(
+      "finds Claude sessions through a symlinked projects dir and project folder",
+      () =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const sharedProjects = yield* makeTempDir("t3code-claude-shared-projects-");
+          const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+          const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+          const workspace = yield* makeTempDir("t3code-workspace-symlinked-claude-");
+          const realFolder = path.join(sharedProjects, "-real-folder");
+          yield* writeTranscript({
+            filePath: path.join(realFolder, "session.jsonl"),
+            contents: claudeSessionLine(workspace),
+            mtimeMs: Date.parse("2026-01-01T00:00:00.000Z"),
+          });
+          yield* fileSystem.symlink(sharedProjects, path.join(claudeHomePath, "projects"));
+          yield* fileSystem.symlink(realFolder, path.join(sharedProjects, "-linked-folder"));
+
+          const result = yield* runScan({ claudeHomePath, codexHomePath });
+
+          expect(result.candidates.map((candidate) => [candidate.path, candidate.sources])).toEqual(
+            [[workspace, ["claudeAgent"]]],
+          );
+        }),
+    );
+
     it.effect("does not scan provider instances disabled by the envelope or config", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
