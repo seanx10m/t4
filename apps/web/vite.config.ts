@@ -20,6 +20,7 @@ import {
 
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
+import { resolveT4EgressProof } from "../../scripts/lib/t4-egress-proof";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
@@ -373,6 +374,10 @@ export default defineConfig(({ command }) => {
       "import.meta.env.T3CODE_FEATURE_SECRETS": JSON.stringify(configuredFeatureSecrets),
       "import.meta.env.VITE_RELEASE_CHANNEL": JSON.stringify(configuredReleaseChannel),
       "import.meta.env.APP_VERSION": JSON.stringify(configuredAppVersion),
+      // T4: the egress guard's verdict for this commit, as JSON; empty when not a git checkout.
+      "import.meta.env.T4_EGRESS_PROOF": JSON.stringify(
+        JSON.stringify(resolveT4EgressProof() ?? ""),
+      ),
     },
     resolve: {
       tsconfigPaths: true,

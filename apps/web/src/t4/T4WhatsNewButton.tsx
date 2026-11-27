@@ -5,6 +5,7 @@ import { memo, useState } from "react";
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 import { SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
+import { openExternal } from "./openExternal";
 import {
   T4_WHATS_NEW,
   T4_WHATS_NEW_SEEN_KEY,
@@ -28,15 +29,6 @@ function writeSeenIds(ids: ReadonlyArray<string>): void {
   } catch {
     // A blocked store only means the dot shows again next time.
   }
-}
-
-function openExternal(url: string): void {
-  const bridge = window.desktopBridge;
-  if (bridge) {
-    void bridge.openExternal(url);
-    return;
-  }
-  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 /** t4 fork: sidebar button, left of the update control, listing what T4 adds over T3. */
