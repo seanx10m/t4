@@ -10,10 +10,11 @@ import * as NetAddress from "effect/net/NetAddress";
 import * as TestClock from "effect/testing/TestClock";
 
 import {
-  acceptsPrivateNetworkConnection,
-  closeNonPrivateNetworkConnections,
+  acceptsTailnetConnection,
+  closeNonTailnetConnections,
   loopbackUrlHostForAddress,
   resolveHeadlessConnectionString,
+  resolveTailnetOnlyBindHost,
 } from "./startupAccess.ts";
 
 const ipv4 = (address: string, internal = false): NodeOS.NetworkInterfaceInfo => ({
@@ -93,31 +94,63 @@ it("targets the bound interface when the listener binds a specific address", () 
   expect(hostFor("100.101.102.103")).toBe("100.101.102.103");
 });
 
-describe("acceptsPrivateNetworkConnection", () => {
+describe("acceptsTailnetConnection", () => {
   const accepts = (localAddress: string | undefined, remoteAddress: string | undefined) =>
-    acceptsPrivateNetworkConnection({ localAddress, remoteAddress });
+    acceptsTailnetConnection({ localAddress, remoteAddress });
 
-  it("serves loopback, LAN, and tailnet clients", () => {
+  it("serves loopback and tailnet peers", () => {
     expect(accepts("127.0.0.1", "127.0.0.1")).toBe(true);
-    expect(accepts("::ffff:192.168.1.20", "::ffff:192.168.1.31")).toBe(true);
+    expect(accepts("::1", "::ffff:127.0.0.1")).toBe(true);
     expect(accepts("100.101.102.103", "100.90.1.2")).toBe(true);
+    expect(accepts("fd7a:115c:a1e0::1", "fd7a:115c:a1e0:ab12::2")).toBe(true);
   });
 
-  it("closes connections from or to a public address", () => {
-    // A cloud VM's public address is NATed to a private interface address.
+  it("closes LAN, public, and unknown peers", () => {
+    expect(accepts("192.168.1.31", "192.168.1.20")).toBe(false);
+    expect(accepts("127.0.0.1", "192.168.1.20")).toBe(false);
     expect(accepts("172.31.4.10", "203.0.113.7")).toBe(false);
-    expect(accepts("203.0.113.7", "192.168.1.31")).toBe(false);
-    expect(accepts("169.254.10.1", "169.254.10.2")).toBe(false);
-    expect(accepts(undefined, "192.168.1.31")).toBe(false);
+    expect(accepts("100.64.0.1", "10.0.0.5")).toBe(false);
+    expect(accepts("fe80::1", "fe80::2")).toBe(false);
+    expect(accepts(undefined, "127.0.0.1")).toBe(false);
   });
 });
 
-describe("closeNonPrivateNetworkConnections", () => {
+describe("resolveTailnetOnlyBindHost", () => {
+  it("allows loopback and tailnet addresses", () => {
+    for (const host of [
+      "127.0.0.1",
+      "localhost",
+      "::1",
+      "[::1]",
+      "100.101.102.103",
+      "fd7a:115c:a1e0::5",
+    ]) {
+      expect(resolveTailnetOnlyBindHost(host)).toBe(host);
+    }
+  });
+
+  it("refuses wildcard, LAN, public, and empty hosts", () => {
+    for (const host of [
+      "0.0.0.0",
+      "::",
+      "[::]",
+      "",
+      "192.168.1.5",
+      "10.0.0.2",
+      "203.0.113.7",
+      "example.com",
+    ]) {
+      expect(resolveTailnetOnlyBindHost(host)).toBeNull();
+    }
+  });
+});
+
+describe("closeNonTailnetConnections", () => {
   it.effect("logs the local and remote address of a connection it closes", () =>
     Effect.gen(function* () {
       const warnings: Array<Logger.Options<unknown>> = [];
       const server = NodeHttp.createServer();
-      yield* closeNonPrivateNetworkConnections(server).pipe(
+      yield* closeNonTailnetConnections(server).pipe(
         Effect.provide(
           Logger.layer([Logger.make((entry) => warnings.push(entry))], {
             mergeWithExisting: false,
@@ -141,7 +174,7 @@ describe("closeNonPrivateNetworkConnections", () => {
     Effect.gen(function* () {
       const warnings: Array<Logger.Options<unknown>> = [];
       const server = NodeHttp.createServer();
-      yield* closeNonPrivateNetworkConnections(server).pipe(
+      yield* closeNonTailnetConnections(server).pipe(
         Effect.provide(
           Logger.layer([Logger.make((entry) => warnings.push(entry))], {
             mergeWithExisting: false,

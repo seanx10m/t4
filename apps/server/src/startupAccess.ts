@@ -70,19 +70,31 @@ export const isPrivateNetworkAddress = (address: string): boolean => {
   return NodeNet.isIPv4(ipv4) && !ipv4.startsWith("169.254.") && isPrivateNetworkHost(ipv4);
 };
 
+const TAILNET_IPV6_PREFIX = /^fd7a:115c:a1e0:/iu;
+
+/** Loopback, or Tailscale's 100.64.0.0/10 and fd7a:115c:a1e0::/48, in plain or IPv4-mapped form. */
+const isLoopbackOrTailnetAddress = (address: string): boolean => {
+  const ipv4 = address.replace(/^::ffff:/iu, "");
+  if (NodeNet.isIPv4(ipv4)) return ipv4.startsWith("127.") || isSharedAddressSpaceHost(ipv4);
+  return address === "::1" || TAILNET_IPV6_PREFIX.test(address);
+};
+
 /**
- * A private-network listener binds every interface but serves only
- * connections that stay on loopback, a LAN, or the tailnet. Both ends must be
- * private: a cloud VM or a router port forward hands public clients to a
- * private local address.
+ * T4 serves remote clients only through Tailscale. Tailscale Serve proxies from loopback, and a
+ * direct tailnet bind arrives on a tailnet address, so a LAN or public peer never qualifies.
+ * Both ends must qualify: a port forward hands public clients to a local address.
  */
-export const acceptsPrivateNetworkConnection = (socket: {
+export const acceptsTailnetConnection = (socket: {
   readonly localAddress?: string | undefined;
   readonly remoteAddress?: string | undefined;
 }): boolean =>
   [socket.localAddress, socket.remoteAddress].every(
-    (address) => address !== undefined && isPrivateNetworkAddress(address),
+    (address) => address !== undefined && isLoopbackOrTailnetAddress(address),
   );
+
+/** The one address a T4 server may bind: loopback or a Tailscale address, never a wildcard or LAN. */
+export const resolveTailnetOnlyBindHost = (host: string): string | null =>
+  host === "localhost" || isLoopbackOrTailnetAddress(host.replace(/^\[|\]$/gu, "")) ? host : null;
 
 const CLOSED_CONNECTION_LOG_INTERVAL_NANOS = 60_000_000_000n;
 
@@ -92,14 +104,12 @@ const CLOSED_CONNECTION_LOG_INTERVAL_NANOS = 60_000_000_000n;
  * a connect flood from outside cannot grow the service log without bound.
  */
 // Untraced: the captured context would otherwise tie every later warning to a span that ended at startup.
-export const closeNonPrivateNetworkConnections = Effect.fnUntraced(function* (
-  server: NodeHttp.Server,
-) {
+export const closeNonTailnetConnections = Effect.fnUntraced(function* (server: NodeHttp.Server) {
   const runSync = Effect.runSyncWith(yield* Effect.context<never>());
   let nextLogAt: bigint | undefined;
   let closedSinceLastLog = 0;
   server.on("connection", (socket) => {
-    if (acceptsPrivateNetworkConnection(socket)) return;
+    if (acceptsTailnetConnection(socket)) return;
     // Read before destroy: Node forgets localAddress once the handle closes.
     const addresses = { localAddress: socket.localAddress, remoteAddress: socket.remoteAddress };
     socket.destroy();
@@ -112,7 +122,7 @@ export const closeNonPrivateNetworkConnections = Effect.fnUntraced(function* (
           return;
         }
         nextLogAt = now + CLOSED_CONNECTION_LOG_INTERVAL_NANOS;
-        yield* Effect.logWarning("closed a connection outside the private network", {
+        yield* Effect.logWarning("closed a connection outside loopback and the tailnet", {
           ...addresses,
           ...(closedSinceLastLog > 0 ? { closedSinceLastLog } : {}),
         });

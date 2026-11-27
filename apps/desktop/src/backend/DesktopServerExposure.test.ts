@@ -153,11 +153,11 @@ const withHarness = <A, E, R>(
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)), Effect.scoped);
 
 describe("DesktopServerExposure", () => {
-  it.effect("uses cached Tailscale identity to exclude another VPN's pairing address", () => {
+  it.effect("caches Tailscale status and never advertises a plain-HTTP tailnet address", () => {
     let statusReads = 0;
     return withHarness(
       {
-        ...lanNetworkInterfaces,
+        ...tailnetNetworkInterfaces,
         pvpnksintrf1: [{ address: "100.85.0.1", family: "IPv4", internal: false }],
         vpn0: [{ address: "100.74.126.34", family: "IPv4", internal: false }],
       },
@@ -169,7 +169,7 @@ describe("DesktopServerExposure", () => {
         const endpoints = yield* serverExposure.getAdvertisedEndpoints;
         assert.deepEqual(
           endpoints.map((endpoint) => endpoint.httpBaseUrl),
-          ["http://127.0.0.1:4173/", "http://192.168.1.20:4173/", "http://100.74.126.34:4173/"],
+          ["http://127.0.0.1:4173/"],
         );
         assert.deepEqual(yield* serverExposure.getAdvertisedEndpoints, endpoints);
         assert.equal(statusReads, 1);
@@ -237,9 +237,9 @@ describe("DesktopServerExposure", () => {
     ),
   );
 
-  it.effect("persists network-accessible mode and updates backend binding state", () =>
+  it.effect("persists network-accessible mode and keeps the backend on loopback", () =>
     withHarness(
-      lanNetworkInterfaces,
+      tailnetNetworkInterfaces,
       Effect.gen(function* () {
         const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
         const settings = yield* DesktopAppSettings.DesktopAppSettings;
@@ -251,14 +251,14 @@ describe("DesktopServerExposure", () => {
         assert.equal(change.requiresRelaunch, true);
         assert.deepEqual(change.state, {
           mode: "network-accessible",
-          endpointUrl: "http://192.168.1.20:4173",
-          advertisedHost: "192.168.1.20",
+          endpointUrl: null,
+          advertisedHost: null,
           tailscaleServeEnabled: false,
           tailscaleServePort: 443,
         });
 
         const backendConfig = yield* serverExposure.backendConfig;
-        assert.equal(backendConfig.bindHost, "0.0.0.0");
+        assert.equal(backendConfig.bindHost, "127.0.0.1");
         assert.equal(backendConfig.httpBaseUrl.href, "http://127.0.0.1:4173/");
 
         const persisted = yield* settings.get;
@@ -267,50 +267,20 @@ describe("DesktopServerExposure", () => {
     ),
   );
 
-  it.effect("advertises the Wi-Fi or Ethernet address ahead of bridges and tunnels", () =>
+  it.effect("refuses network mode on a LAN-only host and keeps the loopback bind", () =>
     withHarness(
-      {
-        bridge0: [{ address: "192.168.2.1", family: "IPv4", internal: false }],
-        utun4: [{ address: "10.8.0.2", family: "IPv4", internal: false }],
-        en0: [{ address: "192.168.1.20", family: "IPv4", internal: false }],
-      },
+      lanNetworkInterfaces,
       Effect.gen(function* () {
         const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
         yield* serverExposure.configureFromSettings({ port: 4173 });
 
-        const change = yield* serverExposure.setMode("network-accessible");
-        assert.equal(change.state.advertisedHost, "192.168.1.20");
+        const error = yield* Effect.flip(serverExposure.setMode("network-accessible"));
+        assert.equal(error._tag, "DesktopServerExposureNoNetworkAddressError");
+        assert.equal((yield* serverExposure.getState).mode, "local-only");
+        assert.equal((yield* serverExposure.backendConfig).bindHost, "127.0.0.1");
       }),
     ),
   );
-
-  it.effect("advertises the current LAN address after the network changes", () => {
-    const networkInterfaces: Record<
-      string,
-      readonly DesktopNetworkInterfaces.DesktopNetworkInterfaceInfo[] | undefined
-    > = { ...lanNetworkInterfaces };
-
-    return withHarness(
-      networkInterfaces,
-      Effect.gen(function* () {
-        const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
-        yield* serverExposure.configureFromSettings({ port: 4173 });
-        yield* serverExposure.setMode("network-accessible");
-
-        networkInterfaces.en0 = [{ address: "10.0.0.5", family: "IPv4", internal: false }];
-
-        const state = yield* serverExposure.getState;
-        assert.equal(state.advertisedHost, "10.0.0.5");
-        assert.equal(state.endpointUrl, "http://10.0.0.5:4173");
-        const endpoints = yield* serverExposure.getAdvertisedEndpoints;
-        assert.deepEqual(
-          endpoints.map((endpoint) => endpoint.httpBaseUrl),
-          ["http://127.0.0.1:4173/", "http://10.0.0.5:4173/"],
-        );
-        assert.equal((yield* serverExposure.backendConfig).bindHost, "0.0.0.0");
-      }),
-    );
-  });
 
   it.effect("persists tailscale serve preferences atomically and reports no-op updates", () =>
     withHarness(
@@ -363,7 +333,7 @@ describe("DesktopServerExposure", () => {
       ).pipe(Layer.provide(DesktopAppSettings.layerTest()));
 
       return yield* withHarness(
-        lanNetworkInterfaces,
+        tailnetNetworkInterfaces,
         Effect.gen(function* () {
           const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
           yield* serverExposure.configureFromSettings({ port: 4173 });
@@ -391,24 +361,7 @@ describe("DesktopServerExposure", () => {
     }),
   );
 
-  it.effect("keeps LAN and Tailscale endpoints distinct when Tailscale is enumerated first", () =>
-    withHarness(
-      { ...tailnetNetworkInterfaces, ...lanNetworkInterfaces },
-      Effect.gen(function* () {
-        const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
-        yield* serverExposure.configureFromSettings({ port: 4173 });
-        yield* serverExposure.setMode("network-accessible");
-
-        const endpoints = yield* serverExposure.getAdvertisedEndpoints;
-        assert.deepEqual(
-          endpoints.map((endpoint) => endpoint.httpBaseUrl),
-          ["http://127.0.0.1:4173/", "http://192.168.1.20:4173/", "http://100.90.1.2:4173/"],
-        );
-      }),
-    ),
-  );
-
-  it.effect("keeps Tailscale-only hosts network-accessible", () =>
+  it.effect("keeps Tailscale hosts network-accessible without widening the bind", () =>
     withHarness(
       tailnetNetworkInterfaces,
       Effect.gen(function* () {
@@ -420,15 +373,12 @@ describe("DesktopServerExposure", () => {
         assert.equal(state.mode, "network-accessible");
         assert.equal(state.advertisedHost, null);
         assert.equal(state.endpointUrl, null);
-        assert.equal((yield* serverExposure.backendConfig).bindHost, "0.0.0.0");
+        assert.equal((yield* serverExposure.backendConfig).bindHost, "127.0.0.1");
 
         const endpoints = yield* serverExposure.getAdvertisedEndpoints;
         assert.deepEqual(
           endpoints.map((endpoint) => [endpoint.reachability, endpoint.httpBaseUrl]),
-          [
-            ["loopback", "http://127.0.0.1:4173/"],
-            ["private-network", "http://100.90.1.2:4173/"],
-          ],
+          [["loopback", "http://127.0.0.1:4173/"]],
         );
       }),
     ),
@@ -440,7 +390,7 @@ describe("DesktopServerExposure", () => {
       const networkInterfaces: Record<
         string,
         readonly DesktopNetworkInterfaces.DesktopNetworkInterfaceInfo[] | undefined
-      > = { ...lanNetworkInterfaces };
+      > = { ...tailnetNetworkInterfaces };
       let statusJson = "{}";
       let statusReads = 0;
 
@@ -454,13 +404,13 @@ describe("DesktopServerExposure", () => {
           const initial = yield* serverExposure.getAdvertisedEndpoints;
           assert.deepEqual(
             initial.map((endpoint) => endpoint.httpBaseUrl),
-            ["http://127.0.0.1:4173/", "http://192.168.1.20:4173/"],
+            ["http://127.0.0.1:4173/"],
           );
           assert.equal(statusReads, 1);
 
           for (const [address, dnsName] of [
-            ["100.90.1.2", "desktop.tail.ts.net"],
-            ["100.90.1.3", "desktop.other-tail.ts.net"],
+            ["100.90.1.4", "desktop.tail.ts.net"],
+            ["100.90.1.5", "desktop.other-tail.ts.net"],
           ] as const) {
             networkInterfaces.vpn0 = [{ address, family: "IPv4", internal: false }];
             statusJson = JSON.stringify({
@@ -471,12 +421,7 @@ describe("DesktopServerExposure", () => {
             const endpoints = yield* serverExposure.getAdvertisedEndpoints;
             assert.deepEqual(
               endpoints.map((endpoint) => endpoint.httpBaseUrl),
-              [
-                "http://127.0.0.1:4173/",
-                "http://192.168.1.20:4173/",
-                `http://${address}:4173/`,
-                `https://${dnsName}/`,
-              ],
+              ["http://127.0.0.1:4173/", `https://${dnsName}/`],
             );
             assert.equal(statusReads, previousReads + 1);
             assert.deepEqual(yield* serverExposure.getAdvertisedEndpoints, endpoints);
@@ -494,25 +439,23 @@ describe("DesktopServerExposure", () => {
     },
   );
 
-  it.effect("preserves explicit Tailscale exposure overrides", () =>
+  it.effect("keeps user-configured HTTPS endpoints", () =>
     withHarness(
-      lanNetworkInterfaces,
+      tailnetNetworkInterfaces,
       Effect.gen(function* () {
         const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
         yield* serverExposure.configureFromSettings({ port: 4173 });
         const change = yield* serverExposure.setMode("network-accessible");
 
-        assert.equal(change.state.advertisedHost, "100.90.1.2");
-        assert.equal(change.state.endpointUrl, "http://100.90.1.2:4173");
+        assert.equal(change.state.endpointUrl, null);
 
         const endpoints = yield* serverExposure.getAdvertisedEndpoints;
         assert.deepEqual(
           endpoints.map((endpoint) => endpoint.httpBaseUrl),
-          ["http://127.0.0.1:4173/", "http://100.90.1.2:4173/", "https://public.example.test/"],
+          ["http://127.0.0.1:4173/", "https://public.example.test/"],
         );
       }),
       {
-        T3CODE_DESKTOP_LAN_HOST: "100.90.1.2",
         T3CODE_DESKTOP_HTTPS_ENDPOINTS: "https://public.example.test",
       },
     ),

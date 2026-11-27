@@ -1329,10 +1329,12 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "network-access",
-    title: msg("Network access"),
+    title: msg("Tailscale access"),
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("expose backend remote pairing local machine interfaces host restart")],
+    searchTerms: [
+      msg("network tailscale expose backend remote pairing local machine host restart"),
+    ],
     localBackendManagementOnly: true,
   },
   {
