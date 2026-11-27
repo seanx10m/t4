@@ -4,7 +4,7 @@ export function providerAuthReturnUrl(value: string | undefined): string | undef
   if (!value) return undefined;
   try {
     const url = new URL(value);
-    const desktop = ["t3code:", "t3code-dev:"].includes(url.protocol) && url.host === "app";
+    const desktop = ["t4code:", "t4code-dev:"].includes(url.protocol) && url.host === "app";
     // T4: no hosted app origin is trusted as a return target.
     const web = ["http:", "https:"].includes(url.protocol) && isLoopbackHost(url.hostname);
     if (
