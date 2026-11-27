@@ -23,16 +23,13 @@ import {
   updateLinkedEnvironmentLiveActivityPreference,
 } from "./linkEnvironment";
 
-vi.mock("expo-constants", () => ({
-  default: {
-    expoConfig: {
-      extra: {
-        relay: {
-          url: "https://relay.example.test",
-        },
-      },
-    },
-  },
+// T4 ships the relay config inert; this suite still covers the upstream linking code with it on.
+vi.mock("./publicConfig", () => ({
+  resolveCloudPublicConfig: () => ({
+    clerk: { publishableKey: null, jwtTemplate: null },
+    relay: { url: "https://relay.example.test/" },
+    observability: { tracesUrl: null, tracesDataset: null, tracesToken: null },
+  }),
 }));
 
 vi.mock("expo-device", () => ({
