@@ -62,7 +62,7 @@ it.effect("performs no lookup unless enabled", () =>
       Effect.provideService(HttpClient.HttpClient, noPublicRegistry),
     );
     expect(yield* service.get({ version: "latest" } as never)).toBeNull();
-  }),
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect.each([

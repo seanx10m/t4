@@ -60,7 +60,11 @@ export const make = Effect.fn("NpmRelease.make")(function* (options?: {
   readonly enabled: boolean;
 }) {
   if (options?.enabled !== true) {
-    return NpmRelease.of({ get: () => Effect.succeed(null) });
+    return NpmRelease.of({
+      get: Effect.fn("NpmRelease.get")(function* () {
+        return null;
+      }),
+    });
   }
   const runner = yield* ProcessRunner.ProcessRunner;
   const http = yield* HttpClient.HttpClient;
