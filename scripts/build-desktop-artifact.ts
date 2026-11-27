@@ -2701,6 +2701,14 @@ export function resolveDesktopRuntimeDependencies(
 // T4: updates come only from Sean's own repository unless a build overrides it.
 const T4_DEFAULT_UPDATE_REPOSITORY = "seanx10m/t4";
 
+// T4: sign local macOS builds with a certificate from the login keychain (SHA-1 hash or name).
+// Squirrel.Mac only installs an update whose signature matches the running app, and ad-hoc builds never match.
+// Hardened runtime stays on; there is no notarization (that needs a Developer ID).
+export const resolveT4MacSignIdentity = Config.String("T4_MAC_SIGN_IDENTITY").pipe(
+  Config.option,
+  Config.map((value) => Option.getOrUndefined(value)?.trim() || undefined),
+);
+
 export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig")(function* (
   updateChannel: "latest" | "nightly",
 ) {
@@ -2840,7 +2848,11 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "mac") {
     const path = yield* Path.Path;
     const repoRoot = yield* RepoRoot;
+    const localSignIdentity = signed ? undefined : yield* resolveT4MacSignIdentity;
     buildConfig.mac = {
+      ...(localSignIdentity
+        ? { identity: localSignIdentity, hardenedRuntime: true, notarize: false }
+        : {}),
       target: target === "dmg" ? [target, "zip"] : [target],
       icon: "icon.icns",
       category: "public.app-category.developer-tools",
@@ -2883,7 +2895,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           role: "Viewer",
         },
       ],
-      ...(signed ? { sign: path.join(repoRoot, "scripts/sign-macos.ts") } : {}),
+      ...(signed || localSignIdentity
+        ? { sign: path.join(repoRoot, "scripts/sign-macos.ts") }
+        : {}),
       ...(macPasskeySigning
         ? {
             entitlements: macPasskeySigning.entitlementsPath,
@@ -4041,8 +4055,11 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     delete buildEnv.CSC_LINK;
     delete buildEnv.CSC_KEY_PASSWORD;
   }
+  const localSignIdentity =
+    options.platform === "mac" && !options.signed ? yield* resolveT4MacSignIdentity : undefined;
   if (!options.signed) {
-    buildEnv.CSC_IDENTITY_AUTO_DISCOVERY = "false";
+    // A local identity is passed explicitly through the build config, so discovery stays off.
+    buildEnv.CSC_IDENTITY_AUTO_DISCOVERY = localSignIdentity ? "true" : "false";
     delete buildEnv.CSC_LINK;
     delete buildEnv.CSC_KEY_PASSWORD;
     delete buildEnv.APPLE_API_KEY;
