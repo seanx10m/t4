@@ -2875,7 +2875,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       protocols: [
         {
           name: "T4 Code",
-          schemes: ["t3code", "t4code-dev"],
+          schemes: ["t4code", "t4code-dev"],
         },
         {
           name: "Web site URL",
@@ -2928,7 +2928,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       protocols: [
         {
           name: "T4 Code",
-          schemes: ["t3code", "t4code-dev"],
+          schemes: ["t4code", "t4code-dev"],
         },
       ],
       desktop: {
