@@ -17,8 +17,7 @@ import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -32,10 +31,6 @@ const TUNNEL_EDGE_PORT = 7844;
 const EDGE_CONNECT_TIMEOUT = Duration.seconds(5);
 const ENDPOINT_REQUEST_TIMEOUT = Duration.seconds(10);
 const ERROR_BODY_READ_TIMEOUT = Duration.seconds(2);
-// An IP literal, so the answer does not come from this machine's DNS, over HTTPS because
-// some networks intercept port 53.
-const PUBLIC_DNS_OVER_HTTPS = "https://1.1.1.1/dns-query";
-const PUBLIC_DNS_TIMEOUT = Duration.seconds(5);
 // cloudflared registers several connections within a few seconds; they are one change.
 const READINESS_CHANGE_DEBOUNCE = Duration.seconds(3);
 // Readiness changes miss failures and recoveries past cloudflared (DNS, origin, edge errors).
@@ -84,21 +79,21 @@ export function classifyReachability(
     fix: string,
     hint: string | null = null,
   ): Unreachable => ({ status: "unreachable", checkedAt, cause, reason, hint, fix });
-  const restart = "Restart T3 Code. If it stays, run `t3 connect` again.";
+  const restart = "Restart T4 Code. If it stays, run `t3 connect` again.";
 
   if (!facts.managedTunnelConfigured) {
     // A running server reads the link `t3 connect` stores only at startup.
     return fail(
       "not_linked",
       "The server has not set up a T3 Connect tunnel.",
-      "Run `t3 connect`, then restart T3 Code so it applies the link.",
+      "Run `t3 connect`, then restart T4 Code so it applies the link.",
     );
   }
   if (connector === null) {
     return fail(
       "connector_not_running",
       "The tunnel client (cloudflared) is not running.",
-      "Restart T3 Code. If it stays down, check the server log for relay client errors.",
+      "Restart T4 Code. If it stays down, check the server log for relay client errors.",
     );
   }
   const status = endpoint?.kind === "status" ? endpoint.status : null;
@@ -130,8 +125,8 @@ export function classifyReachability(
   if (status === 502) {
     return fail(
       "origin_unreachable",
-      "The tunnel is up, but it cannot reach the T3 server on this machine.",
-      "Restart T3 Code so the tunnel uses the port the server listens on.",
+      "The tunnel is up, but it cannot reach the T4 server on this machine.",
+      "Restart T4 Code so the tunnel uses the port the server listens on.",
     );
   }
   if (endpoint === null || connector.readyConnections === 0) {
@@ -155,7 +150,7 @@ export function classifyReachability(
     return fail(
       "dns_failed",
       "The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.",
-      "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code.",
+      "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T4 Code.",
     );
   }
   if (status !== null) {
@@ -228,8 +223,6 @@ const DNS_ERROR_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "EAI_NONAME"]);
 // the resolver did not answer. glibc behind systemd-resolved can report NXDOMAIN as EBUSY.
 const NOT_FOUND_CODES = new Set(["ENOTFOUND", "EAI_NONAME", "EBUSY"]);
 
-const DnsJsonAnswer = Schema.Struct({ Status: Schema.Number });
-
 const canOpenTcp = (host: string, port: number) =>
   Effect.callback<boolean>((resume) => {
     const socket = NodeNet.connect({ host, port });
@@ -285,20 +278,8 @@ const make = Effect.gen(function* () {
   );
 
   // DNS JSON status 0 is NOERROR (the name exists, even with no A record) and 3 is NXDOMAIN.
-  const existsInPublicDns = Effect.fn("ConnectReachability.existsInPublicDns")(
-    function* (hostname: string) {
-      const response = yield* httpClient.get(PUBLIC_DNS_OVER_HTTPS, {
-        urlParams: { name: hostname, type: "A" },
-        headers: { accept: "application/dns-json" },
-      });
-      const { Status } = yield* HttpClientResponse.schemaBodyJson(DnsJsonAnswer)(response);
-      return Status === 0 ? true : Status === 3 ? false : null;
-    },
-    Effect.scoped,
-    Effect.timeoutOption(PUBLIC_DNS_TIMEOUT),
-    Effect.map(Option.getOrNull),
-    Effect.orElseSucceed(() => null),
-  );
+  // T4: no third-party DNS lookup; "unknown" is the existing answer when the lookup fails.
+  const existsInPublicDns = (_hostname: string) => Effect.succeed<boolean | null>(null);
 
   const probeEndpoint = Effect.fn("ConnectReachability.probeEndpoint")(
     function* (hostname: string) {

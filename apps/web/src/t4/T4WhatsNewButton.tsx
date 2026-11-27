@@ -1,3 +1,4 @@
+import { T, useGT, useMessages } from "gt-react";
 import { ExternalLinkIcon, MegaphoneIcon } from "lucide-react";
 import { memo, useState } from "react";
 
@@ -10,8 +11,6 @@ import {
   t4PullRequestUrl,
   unseenT4WhatsNew,
 } from "./whatsNew";
-
-const LABEL = "What's new in T4";
 
 function readSeenIds(): ReadonlySet<string> {
   try {
@@ -42,6 +41,9 @@ function openExternal(url: string): void {
 
 /** t4 fork: sidebar button, left of the update control, listing what T4 adds over T3. */
 export const T4WhatsNewButton = memo(function T4WhatsNewButton() {
+  const gt = useGT();
+  const m = useMessages();
+  const label = gt("What's new in T4");
   const [seenIds, setSeenIds] = useState(readSeenIds);
   const [open, setOpen] = useState(false);
   const unseen = unseenT4WhatsNew(T4_WHATS_NEW, seenIds);
@@ -68,7 +70,11 @@ export const T4WhatsNewButton = memo(function T4WhatsNewButton() {
               <PopoverTrigger
                 render={
                   <SidebarMenuButton
-                    aria-label={unseen.length > 0 ? `${LABEL}, ${unseen.length} new` : LABEL}
+                    aria-label={
+                      unseen.length > 0
+                        ? gt("{label}, {count} new", { label, count: unseen.length })
+                        : label
+                    }
                     className="relative"
                     size="icon"
                   />
@@ -84,14 +90,14 @@ export const T4WhatsNewButton = memo(function T4WhatsNewButton() {
               />
             ) : null}
           </TooltipTrigger>
-          <TooltipPopup side="top">{LABEL}</TooltipPopup>
+          <TooltipPopup side="top">{label}</TooltipPopup>
         </Tooltip>
-        <PopoverPopup align="end" aria-label={LABEL} side="top">
+        <PopoverPopup align="end" aria-label={label} side="top">
           <div className="flex max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] flex-col text-left">
             <div className="shrink-0 px-1">
-              <div className="text-sm leading-5 font-medium">{LABEL}</div>
+              <div className="text-sm leading-5 font-medium">{label}</div>
               <div className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                Features T4 has that T3 does not.
+                <T>Features T4 has that T3 does not.</T>
               </div>
             </div>
             <ul className="mt-3 min-h-0 space-y-3 overflow-y-auto px-1 pb-1">
@@ -99,15 +105,15 @@ export const T4WhatsNewButton = memo(function T4WhatsNewButton() {
                 <li key={entry.id}>
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-xs leading-5 font-semibold text-foreground">
-                      {entry.title}
+                      {m(entry.title)}
                     </span>
                     {newIds.has(entry.id) ? (
                       <span className="rounded-sm bg-success/15 px-1 text-3xs leading-4 font-medium text-success-foreground">
-                        New
+                        <T>New</T>
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-xs leading-5 text-popover-foreground/90">{entry.detail}</p>
+                  <p className="text-xs leading-5 text-popover-foreground/90">{m(entry.detail)}</p>
                   <a
                     className="inline-flex items-center gap-1 rounded-sm text-xs leading-5 text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     href={t4PullRequestUrl(entry.pr)}

@@ -331,3 +331,14 @@ export const removeEnvironmentSpeechModel = (prepared: PreparedConnection, model
     path: (urls) => urls.removeModel(),
     run: ({ client, headers }) => client.removeModel({ headers, payload: { modelId } }),
   });
+
+/** t4 fork: read-aloud audio from the environment's OpenAI key. */
+export const synthesizeCloudSpeech = (prepared: PreparedConnection, text: string) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    timeoutMs: 60_000,
+    path: (urls) => urls.synthesizeCloud(),
+    run: ({ client, headers }) => client.synthesizeCloud({ headers, payload: { text } }),
+  });

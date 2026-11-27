@@ -43,7 +43,7 @@ it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved
         .transcribe(provider, pcm, {
           ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
           speechLanguage: "en",
-          speechCustomWords: [{ term: "T3 Code", aliases: [] }],
+          speechCustomWords: [{ term: "T4 Code", aliases: [] }],
         })
         .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
     yield* service.setKey(provider === "openai" ? "xai" : "openai", Redacted.make("other"));
@@ -66,7 +66,7 @@ it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved
     expect(form.get("model")).toBe(
       provider === "openai" ? "gpt-transcribe" : "grok-voice-transcribe-2.0",
     );
-    expect(form.getAll(provider === "openai" ? "keywords[]" : "keyterm")).toEqual(["T3 Code"]);
+    expect(form.getAll(provider === "openai" ? "keywords[]" : "keyterm")).toEqual(["T4 Code"]);
     expect(form.get(provider === "openai" ? "languages[]" : "language")).toBe("en");
     expect([...form.keys()].at(-1)).toBe("file");
     const wav = new DataView(yield* Effect.promise(() => (form.get("file") as Blob).arrayBuffer()));
@@ -196,5 +196,41 @@ it.effect("removing a key while a catalog read is pending prevents the upload", 
     const exit = yield* Fiber.await(job);
     expect(uploads).toEqual([]);
     expect(exit._tag).toBe("Failure");
+  }),
+);
+
+it.effect("synthesizes read-aloud audio with the saved OpenAI key and no other", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(
+      async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }),
+    );
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(
+            Layer.mock(SecretResolver.SecretResolver)({
+              read: () => Effect.succeed([undefined]),
+              label: () => Effect.succeed("Work"),
+              invalidate: () => Effect.void,
+            }),
+          ),
+        ),
+      ),
+    );
+    const speak = service
+      .synthesize("Hello.")
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    yield* service.setKey("xai", Redacted.make("other"));
+    expect((yield* Effect.flip(speak))._tag).toBe("CloudSpeechError");
+    expect(upstream).not.toHaveBeenCalled();
+    yield* service.setKey("openai", Redacted.make("chosen"));
+    expect(yield* speak).toEqual({ audioBase64: "AQID", mimeType: "audio/mpeg" });
+    const [url, init] = upstream.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.openai.com/v1/audio/speech");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer chosen");
+    upstream.mockResolvedValueOnce(new Response("nope", { status: 401 }));
+    expect(yield* Effect.flip(speak)).toMatchObject({ reason: "rejected-key" });
   }),
 );
