@@ -3732,6 +3732,8 @@
   "d6ada5ec242e37ff": "사용량 한도",
   "62127e7b5c0f57a3": "사용량 한도 후 재개",
   "4df30d44eb0b0728": "사용량 한도가 초기화되면 스레드를 자동으로 재개합니다. 각 스레드에서 자동 재개를 취소할 수 있습니다.",
+  "26fb5a74dc16d535": "Fail over Claude accounts",
+  "20a57d4d040e7c2f": "When a Claude account hits its limit, continue the thread on the next available Claude account.",
   "20e3a8aab5f9426a": "한도가 초기화될 때까지 다시 알림",
   "0769f91ca46e3003": "사용량 한도가 초기화될 때까지 스레드를 미룹니다. 초기화 후 에이전트를 계속하려면 자동 재개를 사용하세요.",
   "7c27e91e75cce7a3": "자동 정리",

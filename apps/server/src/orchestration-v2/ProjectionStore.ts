@@ -207,7 +207,15 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "updatedAt"
   | "limitRecovery"
   | "snoozedUntil"
->;
+> & {
+  /** Set only when the query asked for failover candidates. */
+  readonly failover?: {
+    readonly projectId: OrchestrationV2ThreadShell["projectId"];
+    readonly modelSelection: OrchestrationV2ThreadShell["modelSelection"];
+    /** Provider instances of the runs this one continued, itself included. */
+    readonly triedInstanceIds: ReadonlyArray<string>;
+  };
+};
 
 export type ProjectionThreadPullRequests = Pick<
   OrchestrationV2AppThread,
@@ -664,6 +672,8 @@ export interface ProjectionStoreV2Shape {
     readonly now: DateTime.Utc;
     readonly autoResume: boolean;
     readonly snooze: boolean;
+    /** Also returns threads whose usage-limit failure ended after this, with or without a reset time. */
+    readonly failoverSince?: DateTime.Utc;
   }) => Effect.Effect<ReadonlyArray<ProjectionLimitRecoveryCandidate>, ProjectionStoreV2Error>;
   /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   readonly getLimitRecoveryWakeAt: (
@@ -1323,6 +1333,9 @@ const shellIndexLineage = (row: {
   ...(row.side_chat === null ? {} : { sideChat: row.side_chat === 1 }),
 });
 
+const decodeInstanceIdList = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(Schema.NullOr(Schema.String))),
+);
 const encodeIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 // Empty filters still scan SQLite rows; short-circuit them, including turnItemTypes: [].
@@ -4901,15 +4914,33 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
 
     const getLimitRecoveryCandidates = Effect.fn("ProjectionStore.getLimitRecoveryCandidates")(
       function* (options: Parameters<ProjectionStoreV2Shape["getLimitRecoveryCandidates"]>[0]) {
+        const failover = options.failoverSince !== undefined;
+        const failoverSinceIso =
+          options.failoverSince === undefined ? "" : DateTime.formatIso(options.failoverSince);
         const rows = yield* sql<{
           readonly payload_json: string;
           readonly run_id: string;
           readonly completed_at: string | null;
           readonly failure_payload_json: string;
           readonly last_error: string | null;
+          readonly tried_json: string;
         }>`
           SELECT t.payload_json, r.run_id, r.completed_at,
             item.payload_json AS failure_payload_json,
+            (
+              WITH RECURSIVE chain(instance_id, source_id, depth) AS (
+                SELECT json_extract(self.payload_json, '$.providerInstanceId'),
+                  json_extract(self.payload_json, '$.manualContinuationOfRunId'), 0
+                FROM orchestration_v2_projection_runs self WHERE self.run_id = r.run_id
+                UNION ALL
+                SELECT json_extract(source.payload_json, '$.providerInstanceId'),
+                  json_extract(source.payload_json, '$.manualContinuationOfRunId'), chain.depth + 1
+                FROM orchestration_v2_projection_runs source
+                JOIN chain ON source.run_id = chain.source_id
+                WHERE chain.depth < 16
+              )
+              SELECT json_group_array(instance_id) FROM chain
+            ) AS tried_json,
             (
               SELECT json_extract(session.payload_json, '$.lastError')
               -- Keep bindings outermost: one provider instance can hold every session.
@@ -4959,8 +4990,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
             AND json_valid(item.payload_json)
             AND json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
-            AND json_extract(item.payload_json, '$.failure.resetAt') IS NOT NULL
-            AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(COALESCE(r.completed_at, json_extract(t.payload_json, '$.updatedAt')))
+            AND (
+              ${booleanInt(failover)}
+              OR (
+                json_extract(item.payload_json, '$.failure.resetAt') IS NOT NULL
+                AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(COALESCE(r.completed_at, json_extract(t.payload_json, '$.updatedAt')))
+              )
+            )
             AND (
               (
                 json_extract(t.payload_json, '$.limitRecovery.runId') IS r.run_id
@@ -4982,6 +5018,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   OR (${booleanInt(options.snooze)} AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)}))
                 )
                 -- A subagent of a settled, archived or deleted parent is abandoned work.
+                AND NOT EXISTS (
+                  SELECT 1 FROM orchestration_v2_projection_threads parent
+                  WHERE json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
+                    AND parent.thread_id = json_extract(t.payload_json, '$.lineage.parentThreadId')
+                    AND (
+                      json_extract(parent.payload_json, '$.settledOverride') = 'settled'
+                      OR json_extract(parent.payload_json, '$.archivedAt') IS NOT NULL
+                      OR parent.deleted_at IS NOT NULL
+                    )
+                )
+              )
+              OR (
+                ${booleanInt(failover)}
+                AND julianday(r.completed_at) >= julianday(${failoverSinceIso})
                 AND NOT EXISTS (
                   SELECT 1 FROM orchestration_v2_projection_threads parent
                   WHERE json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
@@ -5023,6 +5073,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             pendingRuntimeRequest: null,
             limitRecovery: thread.limitRecovery ?? null,
             snoozedUntil: thread.snoozedUntil ?? null,
+            ...(failover
+              ? {
+                  failover: {
+                    projectId: thread.projectId,
+                    modelSelection: thread.modelSelection,
+                    triedInstanceIds: (yield* decodeInstanceIdList(row.tried_json)).flatMap((id) =>
+                      id === null ? [] : [id],
+                    ),
+                  },
+                }
+              : {}),
           });
         }
         return candidates;

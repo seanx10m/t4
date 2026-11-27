@@ -482,6 +482,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "failover-limited-claude-threads",
+    title: msg("Fail over Claude accounts"),
+    to: "/settings/threads",
+    searchTerms: [msg("usage quota rate limit account switch continue claude")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

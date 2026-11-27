@@ -3737,6 +3737,8 @@
   "d6ada5ec242e37ff": "Användningsgränser",
   "62127e7b5c0f57a3": "Återuppta efter användningsgränser",
   "4df30d44eb0b0728": "Återuppta trådar automatiskt när deras användningsgränser återställs. Du kan avbryta automatisk återupptagning i varje tråd.",
+  "26fb5a74dc16d535": "Fail over Claude accounts",
+  "20a57d4d040e7c2f": "When a Claude account hits its limit, continue the thread on the next available Claude account.",
   "20e3a8aab5f9426a": "Snooza tills gränserna återställs",
   "0769f91ca46e3003": "Snooza trådar tills deras användningsgränser återställs. Aktivera automatisk återupptagning för att fortsätta agenten efter återställningen.",
   "7c27e91e75cce7a3": "Markera som klar automatiskt",

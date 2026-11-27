@@ -545,6 +545,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.autoResumeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads
       ? [gt("Resume after usage limits")]
       : []),
+    ...(settings.failoverLimitedClaudeThreads !==
+    DEFAULT_UNIFIED_SETTINGS.failoverLimitedClaudeThreads
+      ? [gt("Fail over Claude accounts")]
+      : []),
     ...(settings.snoozeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads
       ? [gt("Snooze until limits reset")]
       : []),
@@ -723,6 +727,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
+      failoverLimitedClaudeThreads: DEFAULT_UNIFIED_SETTINGS.failoverLimitedClaudeThreads,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
@@ -2002,6 +2007,24 @@ export function ThreadsSettingsPanel() {
                 updateSettings({ autoResumeLimitedThreads: Boolean(checked) })
               }
               aria-label={gt("Resume after usage limits")}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          {...setting("failover-limited-claude-threads")}
+          description={gt(
+            "When a Claude account hits its limit, continue the thread on the next available Claude account.",
+          )}
+          settingKeys={["failoverLimitedClaudeThreads"]}
+          control={
+            <ScopedSwitch
+              settingKeys={["failoverLimitedClaudeThreads"]}
+              checked={settings.failoverLimitedClaudeThreads}
+              onCheckedChange={(checked) =>
+                updateSettings({ failoverLimitedClaudeThreads: Boolean(checked) })
+              }
+              aria-label={gt("Fail over Claude accounts")}
             />
           }
         />

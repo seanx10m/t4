@@ -1,4 +1,11 @@
-import { CommandId, MessageId, type OrchestrationV2Command } from "@t3tools/contracts";
+import {
+  CommandId,
+  MessageId,
+  type OrchestrationV2Command,
+  type ServerProvider,
+  type ServerSettings as ServerSettingsValue,
+} from "@t3tools/contracts";
+import { claudeFailoverTargets } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,11 +15,73 @@ import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
 export const MAX_OVERDUE_ARM_MS = 24 * 60 * 60 * 1000;
+
+/** A failure older than this is not failed over: enabling the setting must not wake old threads. */
+const FAILOVER_MAX_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * Continues a thread whose latest run hit a usage limit on the least-used other Claude account.
+ * Never returns an instance the run chain already tried, and the command id is stable per
+ * (run, target), so a repeated sweep re-sends the same command.
+ */
+export function usageLimitFailoverCommand(input: {
+  readonly thread: ProjectionStore.ProjectionLimitRecoveryCandidate;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly settings: ServerSettingsValue;
+  readonly nowMs: number;
+}): OrchestrationV2Command | null {
+  const { thread, providers, settings, nowMs } = input;
+  const failover = thread.failover;
+  if (
+    failover === undefined ||
+    thread.status !== "failed" ||
+    thread.lastErrorClass !== "usage_limit" ||
+    !thread.latestRunId ||
+    thread.archivedAt !== null ||
+    thread.settledOverride === "settled" ||
+    thread.pendingRuntimeRequest !== null ||
+    nowMs - DateTime.toEpochMillis(thread.latestRunCompletedAt ?? thread.updatedAt) >
+      FAILOVER_MAX_AGE_MS
+  )
+    return null;
+  const [target] = claudeFailoverTargets({
+    providers,
+    current: failover.modelSelection,
+    excluded: new Set([failover.modelSelection.instanceId, ...failover.triedInstanceIds]),
+    now: nowMs,
+    settings,
+    projectId: failover.projectId,
+  });
+  if (target === undefined) return null;
+  const label = (instanceId: string) =>
+    providers.find((provider) => provider.instanceId === instanceId)?.displayName ?? instanceId;
+  const identity = `limit-failover:${thread.id}:${thread.latestRunId}:${target.modelSelection.instanceId}`;
+  return {
+    type: "message.dispatch",
+    commandId: CommandId.make(identity),
+    messageId: MessageId.make(identity),
+    threadId: thread.id,
+    manualContinuationOfRunId: thread.latestRunId,
+    modelSelection: target.modelSelection,
+    notification: {
+      source: { kind: "system" },
+      outcome: "updated",
+      summary: `Continued on ${label(target.modelSelection.instanceId)}`,
+      detail: `${label(failover.modelSelection.instanceId)} hit its usage limit.`,
+    },
+    text: "",
+    attachments: [],
+    dispatchMode: { type: "start_immediately" },
+    createdBy: "agent",
+    creationSource: "server",
+  };
+}
 
 export function limitRecoveryCommand(
   thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
@@ -92,6 +161,7 @@ const makeSweep = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const due = DueHint.make();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
@@ -99,6 +169,8 @@ const makeSweep = Effect.gen(function* () {
     ),
   );
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));
+  // A refreshed usage snapshot can make a target available for a thread that had none.
+  yield* forkParked(Stream.runForEach(providerRegistry.streamChanges, () => due.invalidate));
   return Effect.fn("UsageLimitRecoveryWorker.sweep")(function* () {
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
@@ -109,15 +181,25 @@ const makeSweep = Effect.gen(function* () {
       now,
       autoResume: preferences.autoResumeLimitedThreads,
       snooze: preferences.snoozeLimitedThreads,
+      ...(preferences.failoverLimitedClaudeThreads
+        ? { failoverSince: DateTime.makeUnsafe(nowMs - FAILOVER_MAX_AGE_MS) }
+        : {}),
     });
+    const providers = preferences.failoverLimitedClaudeThreads
+      ? yield* providerRegistry.getProviders
+      : [];
     let acted = false;
     for (const thread of candidates) {
-      const command = limitRecoveryCommand(
-        thread,
-        preferences.autoResumeLimitedThreads,
-        nowMs,
-        preferences.snoozeLimitedThreads,
-      );
+      const command =
+        (preferences.failoverLimitedClaudeThreads
+          ? usageLimitFailoverCommand({ thread, providers, settings: preferences, nowMs })
+          : null) ??
+        limitRecoveryCommand(
+          thread,
+          preferences.autoResumeLimitedThreads,
+          nowMs,
+          preferences.snoozeLimitedThreads,
+        );
       if (command === null) continue;
       acted = true;
       yield* Effect.gen(function* () {

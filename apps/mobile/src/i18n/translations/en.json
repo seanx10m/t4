@@ -3737,6 +3737,8 @@
   "d6ada5ec242e37ff": "Usage limits",
   "62127e7b5c0f57a3": "Resume after usage limits",
   "4df30d44eb0b0728": "Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.",
+  "26fb5a74dc16d535": "Fail over Claude accounts",
+  "20a57d4d040e7c2f": "When a Claude account hits its limit, continue the thread on the next available Claude account.",
   "20e3a8aab5f9426a": "Snooze until limits reset",
   "0769f91ca46e3003": "Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.",
   "7c27e91e75cce7a3": "Auto-settle",

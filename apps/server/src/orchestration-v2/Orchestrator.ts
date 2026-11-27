@@ -7675,11 +7675,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const notification =
       command.manualContinuationOfRunId === undefined
         ? command.notification
-        : {
-            source: { kind: "system" as const },
-            outcome: "updated" as const,
-            summary: "Resumed thread",
-          };
+        : command.notification?.source.kind === "system"
+          ? command.notification
+          : {
+              source: { kind: "system" as const },
+              outcome: "updated" as const,
+              summary: "Resumed thread",
+            };
     const dispatchText =
       command.manualContinuationOfRunId !== undefined
         ? ""

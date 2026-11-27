@@ -9021,6 +9021,17 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           (row) => row.id === threadId,
         ),
       );
+      const failoverRow = (yield* store.getLimitRecoveryCandidates({
+        ...recoveryOptions,
+        failoverSince: DateTime.subtract(now, { days: 1 }),
+      })).find((row) => row.id === threadId);
+      assert.deepEqual(failoverRow?.failover?.triedInstanceIds, [original.providerInstanceId]);
+      assert.isUndefined(
+        (yield* store.getLimitRecoveryCandidates({
+          ...recoveryOptions,
+          failoverSince: DateTime.add(now, { days: 1 }),
+        })).find((row) => row.id === threadId),
+      );
       const reset = DateTime.makeUnsafe(limitItem.failure.resetAt);
       const recovery = {
         runId: original.id,

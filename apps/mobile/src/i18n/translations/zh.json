@@ -3733,6 +3733,8 @@
   "d6ada5ec242e37ff": "用量限制",
   "62127e7b5c0f57a3": "用量限制解除后继续",
   "4df30d44eb0b0728": "用量限制重置后自动继续会话。你可以在每个会话中取消自动继续。",
+  "26fb5a74dc16d535": "Fail over Claude accounts",
+  "20a57d4d040e7c2f": "When a Claude account hits its limit, continue the thread on the next available Claude account.",
   "20e3a8aab5f9426a": "暂缓到用量限制重置",
   "0769f91ca46e3003": "将会话暂缓到用量限制重置。开启自动继续后，智能体会在重置后接着工作。",
   "7c27e91e75cce7a3": "自动收尾",

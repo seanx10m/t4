@@ -3731,6 +3731,8 @@
   "d6ada5ec242e37ff": "Límites de uso",
   "62127e7b5c0f57a3": "Reanudar tras los límites de uso",
   "4df30d44eb0b0728": "Reanuda automáticamente los hilos cuando se restablecen sus límites de uso. Puedes cancelar la reanudación automática en cada hilo.",
+  "26fb5a74dc16d535": "Fail over Claude accounts",
+  "20a57d4d040e7c2f": "When a Claude account hits its limit, continue the thread on the next available Claude account.",
   "20e3a8aab5f9426a": "Posponer hasta que se restablezcan los límites",
   "0769f91ca46e3003": "Pospone los hilos hasta que se restablezcan sus límites de uso. Activa la reanudación automática para que el agente continúe tras el restablecimiento.",
   "7c27e91e75cce7a3": "Resolver automáticamente",

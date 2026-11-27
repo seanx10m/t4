@@ -107,6 +107,7 @@ export function AutoSettleSettingsRows(props: {
   const writeToAll = (
     patch: Partial<AutoSettleSettings> & {
       autoResumeLimitedThreads?: boolean;
+      failoverLimitedClaudeThreads?: boolean;
       snoozeLimitedThreads?: boolean;
     },
   ) => props.write(patch);
@@ -143,6 +144,16 @@ export function AutoSettleSettingsRows(props: {
             value={uniformMobileSetting(displayTargets, "autoResumeLimitedThreads")}
             disabled={disabledFor("autoResumeLimitedThreads")}
             onValueChange={(value) => writeToAll({ autoResumeLimitedThreads: value })}
+          />
+          <SettingsSwitchRow
+            icon="clock"
+            label={gt("Fail over Claude accounts")}
+            subtitle={gt(
+              "When a Claude account hits its limit, continue the thread on the next available Claude account.",
+            )}
+            value={uniformMobileSetting(displayTargets, "failoverLimitedClaudeThreads")}
+            disabled={disabledFor("failoverLimitedClaudeThreads")}
+            onValueChange={(value) => writeToAll({ failoverLimitedClaudeThreads: value })}
           />
           <SettingsSwitchRow
             icon="clock"
