@@ -5256,6 +5256,8 @@ interface ClaudeLiveQueryContext {
   readonly queryPolicyKey: string;
   // Account the process authenticated as; a later login does not reach a running process.
   readonly accountIdentity: string | undefined;
+  // A limited process stays on its exhausted account; the next turn respawns it and resumes.
+  usageLimited: boolean;
   selection: CompiledClaudeModelSelection;
   readonly closed: Deferred.Deferred<void, never>;
   lastTurn: ActiveClaudeTurnContext | null;
@@ -12156,6 +12158,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     failureHint,
                     usageLimited,
                   );
+            if (resultFailure?.class === "usage_limit" && liveQuery !== null) {
+              liveQuery.usageLimited = true;
+            }
             const resultResetAt =
               resultFailure?.class === "usage_limit" ? resultFailure.resetAt : null;
             // An untyped rejection without a reset is the gateway's own 429; its text names the reset.
@@ -13004,8 +13009,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           // An unreadable or missing file (mid-write, signed out) is not a switch.
           const accountChanged =
             existing !== null &&
-            accountIdentity !== undefined &&
-            existing.accountIdentity !== accountIdentity;
+            (existing.usageLimited ||
+              (accountIdentity !== undefined && existing.accountIdentity !== accountIdentity));
           // Continuations drain existing output without prompting; retain the live process regardless of selection.
           if (
             existing !== null &&
@@ -13228,6 +13233,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             query: querySession,
             queryPolicyKey,
             accountIdentity,
+            usageLimited: false,
             selection: compiledSelection,
             closed,
             lastTurn: null,
