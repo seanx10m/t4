@@ -7,6 +7,8 @@ import * as NodePath from "node:path";
 
 const root = NodePath.join(import.meta.dirname, "..");
 const DEFAULT_REPOSITORY = "seanx10m/t4";
+const PUBLISH_REMOTE = "public";
+const PUBLISH_BRANCH = "main";
 const RELEASE_BRANCHES = ["t4/sovereign", "main"];
 
 function run(command: string, args: ReadonlyArray<string>, env?: NodeJS.ProcessEnv): string {
@@ -94,8 +96,8 @@ function main(): void {
     .map((name) => NodePath.join(outputDir, name));
 
   console.log(`\nBuilt T4 Code ${version}. Review, then run:\n`);
-  console.log(`git push origin ${branch}\n`);
-  console.log(publishCommand({ repository, version, branch, files }));
+  console.log(`git push ${PUBLISH_REMOTE} HEAD:${PUBLISH_BRANCH}\n`);
+  console.log(publishCommand({ repository, version, branch: PUBLISH_BRANCH, files }));
 }
 
 if (import.meta.main) main();

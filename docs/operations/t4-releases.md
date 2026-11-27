@@ -8,7 +8,7 @@ Builds are for the maintainer's own Macs, so they are signed with an Apple Devel
 1. Check out `t4/sovereign` or `main` with a clean tree.
 2. Run `node scripts/t4-release.ts` (`--bump=minor` or `--bump=major` to change the bump; the default is patch).
 3. The script commits the version bump, builds the signed arm64 dmg and zip, and runs the egress guard.
-4. It prints a `git push` and a `gh release create` command. Review, then run them yourself. The script never pushes or publishes.
+4. It prints a `git push public HEAD:main` and a `gh release create --target main` command. Review, then run them yourself. The script never pushes or publishes.
 
 The script picks the first non-revoked `Apple Development` identity in the keychain.
 Set `T4_MAC_SIGN_IDENTITY` (SHA-1 hash or name) to choose one.
@@ -22,10 +22,8 @@ Without the variable, the build is ad-hoc signed and cannot be updated in place.
 `T3CODE_DESKTOP_UPDATE_REPOSITORY=owner/repo` at build time sets the feed baked into `app-update.yml` and the repo in the printed `gh` command.
 The default is `seanx10m/t4`.
 
-A private repo is a problem: electron-updater reads releases anonymously and cannot see a private repo's assets.
+The repo must stay public: electron-updater reads releases anonymously and cannot see a private repo's assets.
 Do not embed a token in the app.
-Publish releases to a public release-only repo (for example `seanx10m/t4-releases`) and build with `T3CODE_DESKTOP_UPDATE_REPOSITORY=seanx10m/t4-releases`.
-Release assets contain only compiled app code, but check that before making them public.
 
 ## Signing limits
 
