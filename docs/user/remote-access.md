@@ -88,23 +88,20 @@ opens and approve. The new limit applies the next time you add a machine. If you
 cancel or downgrade T3 Chat, machines you already linked stay linked, but you
 cannot add more until you are under the limit again.
 
-## Pair over a LAN or private network
+## Pair over Tailscale
 
-Use direct pairing when the other device can reach the host's network address.
+T4 reaches other devices only through Tailscale or SSH. The server listens on this
+machine only, and drops any connection that does not come from this machine or
+your tailnet. It never listens on your local network.
 
-On a desktop host, open **Settings → Sharing & access**, enable **Network access**,
-then create a pairing link using an address the other device can reach. Changing
-network access restarts the desktop app. You can turn it off in the same place.
+Join both devices to the same tailnet. On a desktop host, open **Settings →
+Sharing & access**, enable **Tailscale access**, then set up **Tailscale HTTPS**
+and create a pairing link from the `https://<machine>.<tailnet>.ts.net` address.
+Changing Tailscale access restarts the desktop app. You can turn it off in the
+same place.
 
-For a command-line host, choose the local network in `t3 up`, or run:
-
-```bash
-t3 up --lan
-```
-
-For a server in a terminal, run `t3 serve --lan`. Either way, T3 Code then
-accepts connections from your local network and tailnet, so a pairing code is
-all that keeps other devices on them out.
+For a command-line host, run `t3 serve --tailscale-serve`. A `--host` or `--lan`
+value that is not loopback or a Tailscale address stops the server at startup.
 
 If a server is already running, generate a fresh link without restarting it:
 
@@ -147,12 +144,8 @@ Pairing again over an address the machine already has still works. A new route
 is placed by speed, in that order, and you can reorder routes at any time.
 
 While connected through T3 Connect or a paired address, T3 Code also learns the
-machine's current LAN and Tailscale addresses and adds them as routes, so
-pairing once through T3 Connect is enough to use the LAN at home. When the
-machine's LAN address changes, for example after it joins another Wi-Fi network,
-the learned route follows it. The machine must allow network access for its LAN
-address to be learned: **Network access** in the desktop app, or the
-[local network](./background-service.md#local-network-access) choice in `t3 up`.
+machine's current Tailscale addresses and adds them as routes. The machine must
+have **Tailscale access** on in the desktop app.
 You can reorder a learned route, but not remove it; it
 goes away with the route it was learned through, or when the machine stops
 reporting that address.

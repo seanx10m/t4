@@ -509,7 +509,7 @@ function ConnectionsSettingsContent({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not update network access"),
+          title: gt("Could not update Tailscale access"),
           description: message,
         }),
       );
@@ -844,7 +844,7 @@ function ConnectionsSettingsContent({
       onCheckedChange={(checked) => {
         setPendingDesktopServerExposureMode(checked ? "network-accessible" : "local-only");
       }}
-      aria-label={gt("Enable network access")}
+      aria-label={gt("Enable Tailscale access")}
     />
   );
   const renderEndpointRows = () =>
@@ -1191,11 +1191,7 @@ function ConnectionsSettingsContent({
             fallback={
               desktopServerExposureState?.endpointUrl
                 ? gt("Reachable at {url}", { url: desktopServerExposureState.endpointUrl })
-                : desktopServerExposureState?.advertisedHost
-                  ? gt("Exposed on all interfaces. Pairing links use {host}.", {
-                      host: desktopServerExposureState.advertisedHost,
-                    })
-                  : gt("Exposed on all interfaces.")
+                : gt("Tailscale only. Set up Tailscale HTTPS to pair other devices.")
             }
           />
         ) : desktopServerExposureState ? (
@@ -1239,7 +1235,7 @@ function ConnectionsSettingsContent({
                   <Switch
                     checked={isLocalBackendNetworkAccessible}
                     disabled
-                    aria-label={gt("Enable network access")}
+                    aria-label={gt("Enable Tailscale access")}
                   />
                 </span>
               }
@@ -1499,17 +1495,15 @@ function ConnectionsSettingsContent({
               <AlertDialogHeader>
                 <AlertDialogTitle>
                   {pendingDesktopServerExposureMode === "network-accessible"
-                    ? gt("Enable network access?")
-                    : gt("Disable network access?")}
+                    ? gt("Enable Tailscale access?")
+                    : gt("Disable Tailscale access?")}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
                   {pendingDesktopServerExposureMode === "network-accessible"
                     ? gt(
-                        "Let your other devices connect to T3 Code over the network. Pair devices to give them access. T3 Code will restart.",
+                        "Let your other devices connect over your Tailscale network only. T4 keeps listening on this machine, never on your local network. Pair devices to give them access. T4 will restart.",
                       )
-                    : gt(
-                        "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. T3 Code will restart.",
-                      )}
+                    : gt("Devices connected over Tailscale will disconnect. T4 will restart.")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

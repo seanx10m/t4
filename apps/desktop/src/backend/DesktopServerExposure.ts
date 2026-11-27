@@ -31,7 +31,6 @@ import { resolveTailscaleAdvertisedEndpoints } from "./tailscaleEndpointProvider
 const TAILSCALE_STATUS_CACHE_TTL = Duration.seconds(60);
 
 const DESKTOP_LOOPBACK_HOST = "127.0.0.1";
-const DESKTOP_LAN_BIND_HOST = "0.0.0.0";
 
 interface ResolvedDesktopServerExposure {
   readonly mode: DesktopServerExposureMode;
@@ -62,20 +61,6 @@ const DESKTOP_MANUAL_ENDPOINT_PROVIDER: AdvertisedEndpointProvider = {
   isAddon: false,
 };
 
-const normalizeOptionalHost = (value: string | undefined): string | undefined => {
-  const normalized = value?.trim();
-  return normalized && normalized.length > 0 ? normalized : undefined;
-};
-
-const isUsableLanIpv4Address = (address: string): boolean =>
-  !address.startsWith("127.") &&
-  !address.startsWith("169.254.") &&
-  !isTailscaleIpv4Address(address);
-
-// Private bridges and VM adapters are fallbacks; host bridges can carry the real LAN address.
-const HOST_ONLY_INTERFACE =
-  /^(bridge\d|utun|ipsec|ppp|tun|tap|wg|docker|br-|veth|virbr|vmnet|vboxnet|VirtualBox|VMware)/;
-
 const isHttpsEndpointUrl = (value: string): boolean => {
   try {
     return new URL(value).protocol === "https:";
@@ -84,62 +69,19 @@ const isHttpsEndpointUrl = (value: string): boolean => {
   }
 };
 
-const resolveLanAdvertisedHost = (
-  networkInterfaces: DesktopNetworkInterfaces.NetworkInterfaces,
-  explicitHost: string | undefined,
-): string | null => {
-  const normalizedExplicitHost = normalizeOptionalHost(explicitHost);
-  if (normalizedExplicitHost) {
-    return normalizedExplicitHost;
-  }
-
-  const lanAddresses = Object.entries(networkInterfaces).flatMap(([name, addresses]) =>
-    (addresses ?? [])
-      .filter(
-        (address) =>
-          !address.internal && address.family === "IPv4" && isUsableLanIpv4Address(address.address),
-      )
-      .map((address) => ({ name, address: address.address })),
-  );
-  const preferred =
-    lanAddresses.find(({ name }) => !HOST_ONLY_INTERFACE.test(name)) ?? lanAddresses[0];
-  return preferred?.address ?? null;
-};
-
+// T4: remote access is Tailscale only. "network-accessible" keeps the loopback bind and
+// advertises Tailscale endpoints; Tailscale Serve proxies in from loopback.
 const resolveDesktopServerExposure = (input: {
   readonly mode: DesktopServerExposureMode;
   readonly port: number;
-  readonly networkInterfaces: DesktopNetworkInterfaces.NetworkInterfaces;
-  readonly advertisedHostOverride?: string;
-}): ResolvedDesktopServerExposure => {
-  const localHttpUrl = `http://${DESKTOP_LOOPBACK_HOST}:${input.port}`;
-  const localWsUrl = `ws://${DESKTOP_LOOPBACK_HOST}:${input.port}`;
-
-  if (input.mode === "local-only") {
-    return {
-      mode: input.mode,
-      bindHost: DESKTOP_LOOPBACK_HOST,
-      localHttpUrl,
-      localWsUrl,
-      endpointUrl: null,
-      advertisedHost: null,
-    };
-  }
-
-  const advertisedHost = resolveLanAdvertisedHost(
-    input.networkInterfaces,
-    input.advertisedHostOverride,
-  );
-
-  return {
-    mode: input.mode,
-    bindHost: DESKTOP_LAN_BIND_HOST,
-    localHttpUrl,
-    localWsUrl,
-    endpointUrl: advertisedHost ? `http://${advertisedHost}:${input.port}` : null,
-    advertisedHost,
-  };
-};
+}): ResolvedDesktopServerExposure => ({
+  mode: input.mode,
+  bindHost: DESKTOP_LOOPBACK_HOST,
+  localHttpUrl: `http://${DESKTOP_LOOPBACK_HOST}:${input.port}`,
+  localWsUrl: `ws://${DESKTOP_LOOPBACK_HOST}:${input.port}`,
+  endpointUrl: null,
+  advertisedHost: null,
+});
 
 const createDesktopEndpoint = (
   input: Omit<CreateAdvertisedEndpointInput, "provider" | "source">,
@@ -172,20 +114,6 @@ const resolveDesktopCoreAdvertisedEndpoints = (
       description: "Loopback endpoint for this desktop app.",
     }),
   ];
-
-  if (input.exposure.endpointUrl) {
-    endpoints.push(
-      createDesktopEndpoint({
-        id: `desktop-lan:${input.exposure.endpointUrl}`,
-        label: "Local network",
-        httpBaseUrl: input.exposure.endpointUrl,
-        reachability: "lan",
-        status: "available",
-        isDefault: true,
-        description: "Reachable from devices on the same network.",
-      }),
-    );
-  }
 
   for (const customEndpointUrl of input.customHttpsEndpointUrls ?? []) {
     try {
@@ -316,7 +244,6 @@ const initialRuntimeState = (): RuntimeState =>
     exposure: resolveDesktopServerExposure({
       mode: DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS.serverExposureMode,
       port: 0,
-      networkInterfaces: {},
     }),
     port: 0,
   });
@@ -372,32 +299,20 @@ function resolveRuntimeState(input: {
   readonly settings: DesktopAppSettings.DesktopSettings;
   readonly port: number;
   readonly networkInterfaces: DesktopNetworkInterfaces.NetworkInterfaces;
-  readonly advertisedHostOverride: Option.Option<string>;
 }): ResolvedRuntimeState {
-  const advertisedHostOverride = Option.getOrUndefined(input.advertisedHostOverride);
-  const requestedExposure = resolveDesktopServerExposure({
-    mode: input.requestedMode,
-    port: input.port,
-    networkInterfaces: input.networkInterfaces,
-    ...(advertisedHostOverride ? { advertisedHostOverride } : {}),
-  });
+  // Without a Tailscale address there is no route in, so the mode cannot turn on.
   const unavailable =
     input.requestedMode === "network-accessible" &&
-    requestedExposure.endpointUrl === null &&
     !Object.values(input.networkInterfaces).some((addresses) =>
       addresses?.some(
         (address) =>
           !address.internal && address.family === "IPv4" && isTailscaleIpv4Address(address.address),
       ),
     );
-  const exposure = unavailable
-    ? resolveDesktopServerExposure({
-        mode: "local-only",
-        port: input.port,
-        networkInterfaces: input.networkInterfaces,
-        ...(advertisedHostOverride ? { advertisedHostOverride } : {}),
-      })
-    : requestedExposure;
+  const exposure = resolveDesktopServerExposure({
+    mode: unavailable ? "local-only" : input.requestedMode,
+    port: input.port,
+  });
 
   return {
     state: runtimeStateFromResolvedExposure({
@@ -409,30 +324,6 @@ function resolveRuntimeState(input: {
     unavailable,
   };
 }
-
-// A network-accessible backend binds every interface, so a new Wi-Fi network
-// or DHCP lease changes only the address worth advertising, not the binding.
-const withCurrentAdvertisedHost = (
-  state: RuntimeState,
-  networkInterfaces: DesktopNetworkInterfaces.NetworkInterfaces,
-  advertisedHostOverride: Option.Option<string>,
-): RuntimeState => {
-  if (state.mode !== "network-accessible") {
-    return state;
-  }
-  const override = Option.getOrUndefined(advertisedHostOverride);
-  const exposure = resolveDesktopServerExposure({
-    mode: state.mode,
-    port: state.port,
-    networkInterfaces,
-    ...(override ? { advertisedHostOverride: override } : {}),
-  });
-  return {
-    ...state,
-    endpointUrl: Option.fromNullishOr(exposure.endpointUrl),
-    advertisedHost: Option.fromNullishOr(exposure.advertisedHost),
-  };
-};
 
 const tailscaleIpv4AddressKey = (
   networkInterfaces: DesktopNetworkInterfaces.NetworkInterfaces,
@@ -495,17 +386,7 @@ export const make = Effect.gen(function* () {
       ? settings
       : { ...settings, serverExposureMode: "local-only" as const, tailscaleServeEnabled: false };
 
-  const readCurrentState = (currentNetworkInterfaces: DesktopNetworkInterfaces.NetworkInterfaces) =>
-    Ref.get(stateRef).pipe(
-      Effect.map((state) =>
-        withCurrentAdvertisedHost(state, currentNetworkInterfaces, config.desktopLanHostOverride),
-      ),
-    );
-
-  const getState = readNetworkInterfaces.pipe(
-    Effect.flatMap(readCurrentState),
-    Effect.map(toContractState),
-  );
+  const getState = Ref.get(stateRef).pipe(Effect.map(toContractState));
   const backendConfig = Ref.get(stateRef).pipe(Effect.map(toBackendConfig));
 
   const configureFromSettings = Effect.fn("desktop.serverExposure.configureFromSettings")(
@@ -518,7 +399,6 @@ export const make = Effect.gen(function* () {
         settings: withinPolicy(settings),
         port,
         networkInterfaces: currentNetworkInterfaces,
-        advertisedHostOverride: config.desktopLanHostOverride,
       });
       yield* Ref.set(stateRef, resolved.state);
       return toContractState(resolved.state);
@@ -541,7 +421,6 @@ export const make = Effect.gen(function* () {
       settings: withinPolicy(nextSettings),
       port: previous.port,
       networkInterfaces: currentNetworkInterfaces,
-      advertisedHostOverride: config.desktopLanHostOverride,
     });
 
     if (resolved.unavailable) {
@@ -603,7 +482,7 @@ export const make = Effect.gen(function* () {
 
   const getAdvertisedEndpoints = Effect.gen(function* () {
     const currentNetworkInterfaces = yield* readNetworkInterfaces;
-    const state = yield* readCurrentState(currentNetworkInterfaces);
+    const state = yield* Ref.get(stateRef);
     const coreEndpoints = resolveDesktopCoreAdvertisedEndpoints({
       port: state.port,
       exposure: toResolvedExposure(state),
@@ -619,7 +498,6 @@ export const make = Effect.gen(function* () {
       port: state.port,
       serveEnabled: state.tailscaleServeEnabled,
       servePort: state.tailscaleServePort,
-      networkInterfaces: currentNetworkInterfaces,
       readStatus: Cache.get(
         tailscaleStatusCache,
         tailscaleIpv4AddressKey(currentNetworkInterfaces),
