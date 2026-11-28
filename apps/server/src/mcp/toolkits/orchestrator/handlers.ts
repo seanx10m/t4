@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, type ThreadTodosMcpInput } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -11,6 +11,21 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
+import * as ThreadTodosMcpService from "../../ThreadTodosMcpService.ts";
+
+const runThreadTodos = Effect.fn("OrchestratorMcp.threadTodos")(function* (
+  input: ThreadTodosMcpInput,
+) {
+  const scope = yield* McpInvocationContext.McpInvocationContext;
+  if (scope.threadTodos !== true) {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "Thread todos is off. Turn it on in Settings → Labs.",
+    });
+  }
+  const service = yield* ThreadTodosMcpService.ThreadTodosMcpService;
+  return yield* service.run(scope, input);
+});
 
 const handlers = {
   orchestrator_capabilities: McpToolAccess.reads((input) =>
@@ -173,6 +188,11 @@ const handlers = {
         const service = yield* ThreadMetadataMcpService.ThreadMetadataMcpService;
         return yield* service.update(scope, input);
       }),
+  ),
+  t3_thread_todos: McpToolAccess.either(
+    (input) => input.action === "show",
+    McpToolAccess.reads(runThreadTodos),
+    McpToolAccess.writesThreads((input) => [input.threadId], runThreadTodos),
   ),
   t3_thread_send: McpToolAccess.afterForwarding(
     McpToolAccess.writesThreads(

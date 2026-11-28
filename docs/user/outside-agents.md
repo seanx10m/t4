@@ -162,6 +162,24 @@ options.
 2 when the agent waits for an answer you give in the app. Add `--json` for a
 result that always includes the thread id.
 
+### Thread todos
+
+Turn on **Thread todos** in Settings → Labs to see a thread's todo list in its thread details, with
+its progress beside the details button. It shows the list the agent keeps with its own todo tool.
+An agent or script can write one with `t3 todos`, which targets `$T3CODE_THREAD_ID`, the thread an
+agent runs in, unless you pass `--thread <id>`:
+
+```sh
+t3 todos new "Release" "build:Build" "test:Run tests" "ship:Publish"
+t3 todos step build done
+t3 todos step test active
+t3 todos show
+t3 todos clear
+```
+
+A list written this way shows instead of the agent's own until you clear it. Agents in T3 Code can
+also call the `t3_thread_todos` tool while the beta is on.
+
 ## Remove an agent
 
 Approved agents appear under **Settings → Sharing & access** like other clients.

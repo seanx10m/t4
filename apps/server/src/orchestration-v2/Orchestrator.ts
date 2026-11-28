@@ -81,6 +81,8 @@ import {
   TurnItemId,
   TrimmedNonEmptyString,
   managedRuntimeModeCeilingMessage,
+  threadTodosPlanId,
+  type ThreadTodoList,
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
@@ -211,6 +213,7 @@ import {
   ThreadForkServiceV2,
 } from "./ThreadForkService.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
+import { withPlanStepDurations } from "./planStepDurations.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 
@@ -688,6 +691,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "checkpoint.rollback.fail":
     case "thread.background-work.settle":
     case "thread.interrupt.unresponsive":
+    case "thread.todos.update":
     case "thread.stop":
     case "provider.switch":
       return command.threadId;
@@ -5866,6 +5870,106 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       payload: { ...thread, projectId: command.projectId, worktreePath: null, updatedAt: now },
     });
   });
+
+  const dispatchThreadTodosUpdate = Effect.fn("orchestrationV2.dispatch.threadTodosUpdate")(
+    function* (
+      command: Extract<OrchestrationV2ServerCommand, { readonly type: "thread.todos.update" }>,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      const reject = (cause: string) =>
+        new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause,
+        });
+      const projection = yield* projectionStore
+        .getThreadRecords(command.threadId, ["plans", "runs"], { turnItemTypes: [] })
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
+      if (projection.thread.deletedAt !== null || projection.thread.archivedAt !== null) {
+        return yield* reject(`Thread ${command.threadId} is not active.`);
+      }
+      const planId = threadTodosPlanId(command.threadId);
+      const existing = projection.plans.find(
+        (plan): plan is ThreadTodoList => plan.id === planId && plan.kind === "todo_list",
+      );
+      const current = existing?.status === "superseded" ? undefined : existing;
+      const now = yield* DateTime.now;
+      const write = (plan: ThreadTodoList) =>
+        emit(
+          events,
+          command,
+        )({
+          type: "plan.updated",
+          threadId: command.threadId,
+          ...(plan.runId === null ? {} : { runId: plan.runId }),
+          nodeId: plan.nodeId,
+          occurredAt: now,
+          payload: plan,
+        });
+      const update = command.update;
+      switch (update.action) {
+        case "new": {
+          // Plans hang off a run's node; the newest run owns the list.
+          const run = projection.runs
+            .filter((candidate) => candidate.rootNodeId !== null)
+            .reduce<(typeof projection.runs)[number] | undefined>(
+              (latest, candidate) =>
+                latest === undefined || candidate.ordinal > latest.ordinal ? candidate : latest,
+              undefined,
+            );
+          if (run === undefined || run.rootNodeId === null) {
+            return yield* reject(
+              `Thread ${command.threadId} has no turns yet. Send it a message first.`,
+            );
+          }
+          const fresh: ThreadTodoList = {
+            id: planId,
+            threadId: command.threadId,
+            runId: run.id,
+            nodeId: run.rootNodeId,
+            status: "active",
+            kind: "todo_list",
+            steps: update.steps,
+            ...(update.explanation === undefined ? {} : { explanation: update.explanation }),
+          };
+          yield* write(withPlanStepDurations(fresh, undefined, now));
+          return;
+        }
+        case "step": {
+          if (current === undefined) {
+            return yield* reject(
+              `Thread ${command.threadId} has no todo list. Start one with \`new\`.`,
+            );
+          }
+          if (!current.steps.some((step) => step.id === update.stepId)) {
+            return yield* reject(
+              `No step ${update.stepId}. Steps: ${current.steps.map((step) => step.id).join(", ")}.`,
+            );
+          }
+          yield* write(
+            withPlanStepDurations(
+              {
+                ...current,
+                steps: current.steps.map((step) =>
+                  step.id === update.stepId ? { ...step, status: update.status } : step,
+                ),
+              },
+              current,
+              now,
+            ),
+          );
+          return;
+        }
+        case "clear":
+          if (current !== undefined) yield* write({ ...current, status: "superseded" });
+          return;
+      }
+    },
+  );
 
   const refuseAboveDispatchModeLimit = Effect.fn("orchestrationV2.dispatch.refuseAboveModeLimit")(
     function* (
@@ -15623,6 +15727,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.project.adopt-folder":
         yield* dispatchThreadProjectAdoptFolder(command, events);
+        break;
+      case "thread.todos.update":
+        yield* dispatchThreadTodosUpdate(command, events);
         break;
       case "message.dispatch": {
         const thread = yield* refuseNativeSubagentMessage(command);

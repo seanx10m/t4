@@ -30,6 +30,8 @@ export interface PanelLayoutControlsProps {
   threadPanelPresentation: ThreadPanelPresentation;
   threadPanelPopoverHandle?: ReturnType<typeof PopoverCreateHandle>;
   threadPanelShortcutLabel: string | null;
+  /** Todo progress such as `3/7`, shown beside the details icon. */
+  threadPanelProgress?: string | null;
   rightPanelAvailable: boolean;
   rightPanelOpen: boolean;
   rightPanelShortcutLabel: string | null;
@@ -50,6 +52,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   threadPanelPresentation,
   threadPanelPopoverHandle,
   threadPanelShortcutLabel,
+  threadPanelProgress = null,
   rightPanelAvailable,
   rightPanelOpen,
   rightPanelShortcutLabel,
@@ -69,6 +72,11 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       size="sm"
     >
       <SquareMenuIcon className="size-4" />
+      {threadPanelProgress === null ? null : (
+        <span className="-ms-1 text-2xs font-medium tabular-nums text-muted-foreground">
+          {threadPanelProgress}
+        </span>
+      )}
     </Toggle>
   );
   const threadPanelControl = (

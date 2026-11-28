@@ -159,6 +159,8 @@ export interface McpInvocationScope {
   readonly origin?: string | undefined;
   /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
   readonly forge?: boolean;
+  /** False while the Thread todos beta is off here; `/mcp` reads it per request. */
+  readonly threadTodos?: boolean;
 }
 
 /**
@@ -231,6 +233,13 @@ export const hiddenWithoutForge = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.forge !== false;
+};
+
+/** `McpSchema.EnabledWhen` for the todos tool, hidden while the beta is off. */
+export const hiddenWhileTodosOff = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.threadTodos === true;
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"
