@@ -109,4 +109,12 @@ it("gives outside clients thread links on the origin they reached, never a hoste
   expect(McpInvocationContext.threadLinkFor({ environmentId, client: undefined }, threadId)).toBe(
     "<t3-thread://v2/environment/thread-1>",
   );
+  // A thread's own agent reached /mcp on loopback too, but its links must open in the app.
+  expect(
+    McpInvocationContext.threadLinkFor(
+      { environmentId, client: undefined, origin: "http://127.0.0.1:3773" },
+      threadId,
+      "Design",
+    ),
+  ).toBe("[Design](t3-thread://v2/environment/thread-1)");
 });
