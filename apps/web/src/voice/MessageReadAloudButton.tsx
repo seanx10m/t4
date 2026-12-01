@@ -5,8 +5,7 @@ import { SquareIcon, Volume2Icon } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { useFeature } from "../state/features";
-import { useReadAloudEngine } from "./readAloud";
-import { readAloud, useReadAloudSpeaking } from "./readAloudRuntime";
+import { readAloud, useReadAloudEngine, useReadAloudSpeaking } from "./readAloudRuntime";
 
 /** t4 fork: speaker button on an assistant message. Renders nothing when speech is unavailable. */
 export const MessageReadAloudButton = memo(function MessageReadAloudButton(props: {
