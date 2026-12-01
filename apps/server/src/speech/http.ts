@@ -145,6 +145,30 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
         }),
       )
       .handle(
+        "readAloudVoices",
+        Effect.fn("environment.voice.readAloudVoices")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return {
+            voices: yield* cloud.endpointVoices.pipe(
+              Effect.catchTags({
+                ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
+              }),
+            ),
+          };
+        }),
+      )
+      .handle(
+        "readAloudSpeak",
+        Effect.fn("environment.voice.readAloudSpeak")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* cloud.synthesizeEndpoint(args.payload.text).pipe(
+            Effect.catchTags({
+              ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
+            }),
+          );
+        }),
+      )
+      .handle(
         "status",
         Effect.fn("environment.voice.status")(function* (args) {
           yield* guard(args.endpoint.name);

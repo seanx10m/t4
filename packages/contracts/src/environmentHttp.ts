@@ -61,6 +61,8 @@ import {
   CloudSpeechProvider,
   CloudSpeechSynthesisRequest,
   CloudSpeechSynthesisResult,
+  ReadAloudEndpointError,
+  ReadAloudVoices,
   EnvironmentSpeechAccelerationRequest,
   EnvironmentSpeechModelLinkRequest,
   EnvironmentSpeechModelRequest,
@@ -894,6 +896,22 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: CloudSpeechSynthesisRequest,
       success: CloudSpeechSynthesisResult,
       error: [...EnvironmentScopedOperationErrors, CloudSpeechError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    // t4 fork: voices of the custom read-aloud endpoint saved in this environment's settings.
+    HttpApiEndpoint.get("readAloudVoices", "/api/voice/read-aloud/voices", {
+      headers: OptionalBearerHeaders,
+      success: ReadAloudVoices,
+      error: [...EnvironmentScopedOperationErrors, ReadAloudEndpointError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("readAloudSpeak", "/api/voice/read-aloud/speak", {
+      headers: OptionalBearerHeaders,
+      payload: CloudSpeechSynthesisRequest,
+      success: CloudSpeechSynthesisResult,
+      error: [...EnvironmentScopedOperationErrors, ReadAloudEndpointError],
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(

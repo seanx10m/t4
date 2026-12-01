@@ -2,7 +2,7 @@ import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { CloudSpeechError, SPEECH_STREAM_PATH } from "@t3tools/contracts";
+import { CloudSpeechError, ReadAloudEndpointError, SPEECH_STREAM_PATH } from "@t3tools/contracts";
 import type {
   CloudSpeechModelId,
   CloudSpeechProvider,
@@ -26,6 +26,7 @@ import { VoiceTranscriptionError } from "./transcription.ts";
 
 const INFERENCE_OR_DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 const isCloudSpeechError = Schema.is(CloudSpeechError);
+const isReadAloudEndpointError = Schema.is(ReadAloudEndpointError);
 type EnvironmentApiClient<G extends "voice" | "auth"> = Effect.Success<
   ReturnType<typeof makeEnvironmentHttpApiGroupClient<G>>
 >;
@@ -342,3 +343,33 @@ export const synthesizeCloudSpeech = (prepared: PreparedConnection, text: string
     path: (urls) => urls.synthesizeCloud(),
     run: ({ client, headers }) => client.synthesizeCloud({ headers, payload: { text } }),
   });
+
+/** t4 fork: a failed custom endpoint call reads as its own message, not a transport error. */
+const readAloudEndpointFailure = Effect.mapError(
+  (error: { readonly _tag?: string; cause?: unknown }) =>
+    error._tag === "RemoteEnvironmentAuthFetchError" && isReadAloudEndpointError(error.cause)
+      ? new VoiceTranscriptionError({ code: "unavailable", message: error.cause.message })
+      : error,
+);
+
+/** t4 fork: voices of the custom read-aloud endpoint saved on the environment. */
+export const getReadAloudVoices = (prepared: PreparedConnection) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "GET",
+    timeoutMs: 20_000,
+    path: (urls) => urls.readAloudVoices(),
+    run: ({ client, headers }) => client.readAloudVoices({ headers }),
+  }).pipe(readAloudEndpointFailure);
+
+/** t4 fork: read-aloud audio from the custom endpoint, in the voice saved on the environment. */
+export const synthesizeReadAloudEndpoint = (prepared: PreparedConnection, text: string) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    timeoutMs: 130_000,
+    path: (urls) => urls.readAloudSpeak(),
+    run: ({ client, headers }) => client.readAloudSpeak({ headers, payload: { text } }),
+  }).pipe(readAloudEndpointFailure);

@@ -234,3 +234,69 @@ it.effect("synthesizes read-aloud audio with the saved OpenAI key and no other",
     expect(yield* Effect.flip(speak)).toMatchObject({ reason: "rejected-key" });
   }),
 );
+
+it.effect("lists voices and speaks through the saved custom endpoint", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(async (input) =>
+      String(input).endsWith("/v1/voices")
+        ? Response.json({
+            voices: [
+              { id: "anna", ready: true },
+              { id: "sean", ready: true },
+            ],
+          })
+        : new Response(new Uint8Array([82, 73, 70, 70]), {
+            headers: { "content-type": "audio/wav" },
+          }),
+    );
+    const make = (
+      overrides: Parameters<typeof ServerSettings.ServerSettingsService.layerTest>[0],
+    ) =>
+      CloudSpeech.CloudSpeech.pipe(
+        Effect.provide(
+          CloudSpeech.layer.pipe(
+            Layer.provide(FetchHttpClient.layer),
+            Layer.provide(ServerSettings.ServerSettingsService.layerTest(overrides)),
+            Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+          ),
+        ),
+      );
+    const unset = yield* make({});
+    expect(yield* Effect.flip(unset.endpointVoices)).toMatchObject({ reason: "not-configured" });
+    const service = yield* make({ readAloudEndpointUrl: "http://studio.test:8765/" });
+    const withFetch = <A, E>(effect: Effect.Effect<A, E, never>) =>
+      effect.pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect((yield* withFetch(service.endpointVoices)).map((voice) => voice.id)).toEqual([
+      "anna",
+      "sean",
+    ]);
+    expect(String(upstream.mock.calls[0]![0])).toBe("http://studio.test:8765/v1/voices");
+    // No saved voice: the endpoint's list picks `sean`.
+    const spoken = yield* withFetch(service.synthesizeEndpoint("Hello there."));
+    expect(spoken).toEqual({ audioBase64: "UklGRg==", mimeType: "audio/wav" });
+    const [url, init] = upstream.mock.calls.at(-1)!;
+    expect(String(url)).toBe("http://studio.test:8765/v1/audio/speech");
+    expect(init?.redirect).toBe("error");
+    expect(JSON.parse(new TextDecoder().decode(init?.body as Uint8Array))).toEqual({
+      input: "Hello there.",
+      voice: "sean",
+      response_format: "wav",
+    });
+    // A saved voice is used as is, without listing first.
+    const saved = yield* make({
+      readAloudEndpointUrl: "http://studio.test:8765",
+      readAloudVoice: "anna",
+    });
+    upstream.mockClear();
+    yield* withFetch(saved.synthesizeEndpoint("Hi."));
+    expect(upstream).toHaveBeenCalledTimes(1);
+    upstream.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    expect(yield* Effect.flip(withFetch(saved.endpointVoices))).toMatchObject({
+      reason: "rejected",
+    });
+    upstream.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(yield* Effect.flip(withFetch(saved.synthesizeEndpoint("Hi.")))).toMatchObject({
+      reason: "unreachable",
+    });
+  }),
+);
