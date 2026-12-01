@@ -1,4 +1,10 @@
-import { CommandId, type RunId } from "@t3tools/contracts";
+import {
+  CommandId,
+  STOP_AND_SEND_REASON,
+  type ProviderTurnId,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -117,6 +123,61 @@ export const layerExecutor: Layer.Layer<
     const threads = yield* ThreadManagementService.ThreadManagementService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const settings = yield* ServerSettings.ServerSettingsService;
+    // Stop and send: the provider drops the steers it had not read, so the message the user asked to
+    // send runs next, ahead of the held queue. A plain Stop leaves them dropped.
+    const sendUnreadSteersAfterStop = Effect.fn("EffectWorker.sendUnreadSteersAfterStop")(
+      function* (effectId: string, threadId: ThreadId, providerTurnId: ProviderTurnId) {
+        const { turnItems } = yield* threads.getThreadRecords(threadId, ["turnItems"], {
+          turnItemTypes: ["user_message", "run_interrupt_request"],
+          turnItemStatuses: ["pending", "cancelled", "completed"],
+        });
+        const stoppedRunIds = new Set(
+          turnItems.flatMap((item) =>
+            item.type === "run_interrupt_request" && item.message === STOP_AND_SEND_REASON
+              ? [item.runId]
+              : [],
+          ),
+        );
+        const dropped = turnItems.flatMap((item) =>
+          item.type === "user_message" &&
+          (item.status === "pending" || item.status === "cancelled") &&
+          item.providerTurnId === providerTurnId &&
+          item.runId !== null &&
+          stoppedRunIds.has(item.runId) &&
+          (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer")
+            ? [item.messageId]
+            : [],
+        );
+        if (dropped.length === 0) return;
+        const { messages } = yield* threads.getThreadRecords(threadId, ["messages"], {
+          messageIds: dropped,
+        });
+        for (const message of messages) {
+          if (message.delegatedCompletion !== undefined || message.notification !== undefined) {
+            continue;
+          }
+          // Reusing the message id and a derived command id keeps retries from duplicating the message.
+          yield* threads.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(`command:stop-and-send:${effectId}:${message.id}`),
+            threadId,
+            messageId: message.id,
+            text: message.text,
+            ...(message.context ? { context: message.context } : {}),
+            attachments: message.attachments,
+            dispatchMode: { type: "start_immediately" },
+            createdBy: message.createdBy,
+            creationSource: message.creationSource,
+            ...(message.scheduledTaskId === undefined
+              ? {}
+              : { scheduledTaskId: message.scheduledTaskId }),
+            ...(message.senderThreadId === undefined
+              ? {}
+              : { senderThreadId: message.senderThreadId }),
+          });
+        }
+      },
+    );
     const startRun = (
       effect: EffectOutbox.OrchestrationEffectV2,
       runId: RunId,
@@ -315,6 +376,11 @@ export const layerExecutor: Layer.Layer<
                           providerThreadId: request.providerThreadId,
                           providerTurnId: request.providerTurnId,
                         }),
+                ),
+                Effect.tap(() =>
+                  request.subagent === undefined
+                    ? sendUnreadSteersAfterStop(effect.id, effect.threadId, request.providerTurnId)
+                    : Effect.void,
                 ),
                 Effect.mapError(
                   (cause) =>

@@ -128,10 +128,12 @@ Join modifiers and a key with `+`, such as `mod+shift+d` or `ctrl+l`.
 
 Available context keys are `terminalFocus`, `terminalOpen`, `previewFocus`,
 `previewOpen`, `rightPanelOpen`, `modelPickerOpen`, `usagePageOpen`, `composerFocus`,
-`draftThreadRoute`, `turnRunning`, `editableFocus`, `isWeb`, and `isDesktop`.
+`draftThreadRoute`, `turnRunning`, `composerEmpty`, `composerClaimsEscape`, `editableFocus`, `isWeb`, and `isDesktop`.
 In a thread, `rightPanelOpen` is true while its right panel is open; the default
 `mod+t` uses it to open the panel's new-tab menu.
 `draftThreadRoute` is true on a draft thread, including a restored draft, until it is first sent.
+`composerClaimsEscape` is true while the composer has its own use for `Esc`: an open menu, a prompt
+suggestion, queued-message editing, or dictation.
 `editableFocus` is true while a text field, the composer, or another editor has
 the keyboard. `isWeb` is true in a browser tab. `isDesktop` is true in the
 desktop app. Unknown keys evaluate to `false`.
@@ -171,8 +173,13 @@ a shortcut.
 
 ## Commands with special behavior
 
-`thread.stop` interrupts the running turn in the focused thread. It has no default
-shortcut; assign one in **Settings → Keybindings**.
+`thread.stop` interrupts the running turn in the focused thread. It defaults to `Esc` while the
+composer has focus and a turn is running. `Esc` first closes an open composer menu, suggestion,
+model picker, or dictation, so it stops the turn only when none of those is open.
+
+`thread.rewind` opens a picker of earlier messages to rewind to, like **Edit from here**. It
+defaults to pressing `Esc` twice quickly in an empty composer when no turn is running. If a turn
+is running, the first `Esc` stops it and a second `Esc` right after opens the picker.
 
 `thread.regenerateTitle` generates a new title for the focused thread, like
 **Regenerate title** in the thread menu. It has no default shortcut.

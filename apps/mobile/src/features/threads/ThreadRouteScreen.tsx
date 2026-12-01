@@ -32,6 +32,7 @@ import {
   EnvironmentId,
   isProviderNativeSubagentThread,
   MessageId,
+  STOP_AND_SEND_REASON,
   ThreadId,
   type ProjectScript,
 } from "@t3tools/contracts";
@@ -686,7 +687,7 @@ function ThreadRouteContent(
   const handleOpenConnectionEditor = () => {
     void navigation.navigate("Connections");
   };
-  const handleStopThread = () => {
+  const handleStopThread = (reason?: string) => {
     if (
       !selectedThread ||
       !readEnvironmentScope(selectedThread.environmentId, AuthOrchestrationOperateScope) ||
@@ -699,6 +700,7 @@ function ThreadRouteContent(
       input: {
         threadId: selectedThread.id,
         runId: composer.interruptibleRunId,
+        ...(reason === undefined ? {} : { reason }),
       },
     });
   };
@@ -1121,7 +1123,10 @@ function ThreadRouteContent(
           onNativePasteText={composer.onNativePasteText}
           onRemoveDraftImage={composer.onRemoveDraftImage}
           serverConfig={serverConfig}
-          onStopThread={awaitingBootstrapTurn ? handleCancelWorktreeSetup : handleStopThread}
+          onStopThread={
+            awaitingBootstrapTurn ? handleCancelWorktreeSetup : () => handleStopThread()
+          }
+          onStopAndSend={() => handleStopThread(STOP_AND_SEND_REASON)}
           onResumeQueue={composer.canResume ? handleResumeQueue : null}
           onSendMessage={composer.onSendMessage}
           offersSideChat={composer.sideChatUnavailableReason === null}

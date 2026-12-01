@@ -322,6 +322,8 @@ export interface ChatComposerHandle {
   openControl: (command: KeybindingCommand) => void;
   isModelPickerOpen: () => boolean;
   isCaretAtStart: () => boolean;
+  /** Escape belongs to the composer while its menu, a suggestion, queued-message editing, or dictation is open. */
+  readEscapeState: () => { readonly claimed: boolean; readonly empty: boolean };
   compactContext: () => void;
   readSnapshot: () => {
     value: string;
@@ -2385,6 +2387,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? promptSuggestion
       : null;
 
+  const escapeStateRef = useRef({ claimed: false, empty: true });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed composer state to the window-level Escape shortcut
+  useLayoutEffect(() => {
+    const empty = !composerDraftHasUserContent(composerDraft);
+    escapeStateRef.current = {
+      claimed:
+        composerMenuOpen ||
+        isEditingQueuedMessage ||
+        speechInput.freezesEditor ||
+        (offeredPromptSuggestion !== null && empty),
+      empty,
+    };
+  });
+
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem?: boolean) =>
     composerCommandKeyHandler({
       keybindings,
@@ -3204,6 +3220,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       compactContext: compactThreadContextStable,
       isModelPickerOpen: () => isComposerModelPickerOpen,
+      readEscapeState: () => escapeStateRef.current,
       isCaretAtStart: () => {
         const range = composerEditorRef.current?.readSelectionRange();
         return range !== undefined && range.start === 0 && range.end === 0;

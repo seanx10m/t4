@@ -304,6 +304,8 @@ export interface ThreadDetailScreenProps {
   readonly onNativePasteText: (paste: ComposerTextPaste) => Promise<void>;
   readonly onRemoveDraftImage: (imageId: string) => void;
   readonly onStopThread: () => void;
+  /** Stops the turn and sends the unread steer next. */
+  readonly onStopAndSend?: () => void;
   /** Present while the thread's queue is held. */
   readonly onResumeQueue: (() => Promise<void>) | null;
   readonly offersSideChat: boolean;
@@ -1544,6 +1546,13 @@ function ThreadDetailBody(
                   dispatchingMessageId={props.dispatchingMessageId}
                   // A native subagent has no composer to edit a pending message in;
                   // Cancel on the edit banner would discard it.
+                  onStopAndSend={
+                    props.canStopThread &&
+                    props.canOperateThread &&
+                    props.onStopAndSend !== undefined
+                      ? props.onStopAndSend
+                      : null
+                  }
                   onEditPendingMessage={
                     isProviderSubagent || pendingMessageEditBlocked
                       ? null

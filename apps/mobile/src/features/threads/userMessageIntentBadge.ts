@@ -6,6 +6,8 @@ import { m, type MessageResolver } from "../../i18n/messages";
 export interface UserMessageIntentBadgePresentation {
   readonly label: string;
   readonly accessibilityLabel: string;
+  /** The steer has not been read by the agent yet. */
+  readonly unread?: true;
 }
 
 export function resolveUserMessageIntentBadge(
@@ -16,6 +18,7 @@ export function resolveUserMessageIntentBadge(
   if (unread && (intent === "steer" || intent === "promoted_queued_to_steer")) {
     return {
       label: resolve(msg("Steer · waiting to be read")),
+      unread: true,
       accessibilityLabel: resolve(
         msg("Steer waiting for the agent to read it after the running command finishes"),
       ),

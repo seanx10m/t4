@@ -84,6 +84,7 @@ import {
   ProviderInteractionMode,
   resolveIdleCompaction,
   RuntimeMode,
+  STOP_AND_SEND_REASON,
 } from "@t3tools/contracts";
 import {
   canResumeThread,
@@ -164,6 +165,7 @@ import {
   derivePhase,
   deriveActiveWorkStartedAt,
   deriveCanInterruptRunningThread,
+  deriveRevertTurnCountByUserMessageId,
   findRevertCheckpoint,
   isLatestRunSettled,
 } from "../session-logic";
@@ -213,6 +215,13 @@ import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
+import {
+  createEscapeChord,
+  deriveRewindPickerItems,
+  type RewindPickerItem,
+} from "./chat/rewindPicker";
+import { RewindPickerDialog } from "./chat/RewindPickerDialog";
+import { closeRewindPicker, openRewindPicker, useRewindPickerOpen } from "./chat/rewindPickerStore";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { newMessageId } from "~/lib/utils";
 import {
@@ -1887,7 +1896,7 @@ export default function ChatView(props: ChatViewProps) {
     useComposerFocus(composerRef);
   const canInterruptRunningThread =
     canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
-  const onInterrupt = async () => {
+  const interruptWithReason = async (reason?: string) => {
     if (
       !activeThread ||
       !readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope)
@@ -1895,7 +1904,10 @@ export default function ChatView(props: ChatViewProps) {
       return;
     const result = await interruptThreadTurn({
       environmentId,
-      input: { threadId: activeThread.id },
+      input:
+        reason === undefined
+          ? { threadId: activeThread.id }
+          : { threadId: activeThread.id, reason },
     });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
@@ -1905,7 +1917,9 @@ export default function ChatView(props: ChatViewProps) {
       );
     }
   };
+  const onInterrupt = () => interruptWithReason();
   const onInterruptStable = useStableCallback(onInterrupt);
+  const onStopAndSendStable = useStableCallback(() => interruptWithReason(STOP_AND_SEND_REASON));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
   useEffect(
     () => (embedded ? undefined : subscribeSnapShotComposerFocus(focusComposerStable)),
@@ -2657,6 +2671,8 @@ export default function ChatView(props: ChatViewProps) {
       isInSideChatPane(document.activeElement) === embedded,
     draftThreadRoute: routeKind === "draft",
     turnRunning: phase === "running" || phase === "connecting",
+    composerEmpty: composerRef.current?.readEscapeState().empty ?? false,
+    composerClaimsEscape: composerRef.current?.readEscapeState().claimed ?? false,
     composerRequiresModifier: composerRequiresModifier(settings.sendShortcut, promptRef.current),
     isWeb: !isElectron,
     isDesktop: isElectron,
@@ -2672,6 +2688,29 @@ export default function ChatView(props: ChatViewProps) {
       openThreadFind(activeThreadKey);
     }
   });
+
+  const escapeChordRef = useRef(createEscapeChord());
+  const readRewindPickerItems = (): ReadonlyArray<RewindPickerItem> =>
+    supportsConversationRollback && !embedded
+      ? deriveRewindPickerItems({
+          messages: timelineMessages,
+          revertTurnCountByUserMessageId: deriveRevertTurnCountByUserMessageId({
+            timelineEntries,
+            checkpoints: turnDiffSummaries,
+            threadStartCheckpointReady,
+            availableRevertTurnCounts,
+          }),
+        })
+      : [];
+  /** False when there is nothing to rewind to, so the key press passes through. */
+  const openRewindPickerStable = useStableCallback((): boolean => {
+    if (!isServerThread || activeThreadKey === null || readRewindPickerItems().length === 0) {
+      return false;
+    }
+    openRewindPicker(activeThreadKey);
+    return true;
+  });
+  const rewindPickerOpen = useRewindPickerOpen(activeThreadKey);
 
   useChatShortcuts({
     enabled: activeThreadId !== null && !backgroundThread,
@@ -2716,8 +2755,27 @@ export default function ChatView(props: ChatViewProps) {
         composerRef.current?.isCaretAtStart() === true &&
         queuedRunsControlRef.current?.editLatest(event.repeat) === true,
       "thread.stop": ({ event }) => {
+        if (event.key === "Escape") {
+          if (event.isComposing || event.keyCode === 229 || event.repeat) return false;
+          // A second Escape right after the stopping one opens the rewind picker.
+          if (
+            escapeChordRef.current.press() &&
+            composerRef.current?.readEscapeState().empty === true &&
+            openRewindPickerStable()
+          ) {
+            return;
+          }
+        }
         if (!canInterruptRunningThread) return false;
         if (!event.repeat) void onInterruptStable();
+      },
+      "thread.rewind": ({ event }) => {
+        if (event.key === "Escape") {
+          if (event.isComposing || event.keyCode === 229 || event.repeat) return false;
+          // The first Escape only arms the chord and keeps its usual meaning.
+          if (!escapeChordRef.current.press()) return false;
+        }
+        return openRewindPickerStable();
       },
     },
     fallback: (command) => {
@@ -3592,6 +3650,7 @@ export default function ChatView(props: ChatViewProps) {
                   onOpenThread={onOpenRelatedThreadStable}
                   parentThreadLink={parentThreadLink}
                   workflowOpening={workflowOpening}
+                  onStopAndSend={canInterruptRunningThread ? onStopAndSendStable : undefined}
                   supportsConversationRollback={supportsConversationRollback}
                   threadStartCheckpointAvailable={threadStartCheckpointAvailable}
                   availableRevertTurnCounts={availableRevertTurnCounts}
@@ -4147,6 +4206,20 @@ export default function ChatView(props: ChatViewProps) {
         worktreePath={activeThread?.worktreePath ?? null}
         onConfirm={onConfirmRevertStable}
       />
+      {rewindPickerOpen ? (
+        <RewindPickerDialog
+          open
+          items={readRewindPickerItems()}
+          disabled={isWorking || isRevertingCheckpoint}
+          keybindings={keybindings}
+          onOpenChange={(open) => {
+            if (open) return;
+            closeRewindPicker();
+            focusComposerStable();
+          }}
+          onSelect={onRevertTimelineTurnStable}
+        />
+      ) : null}
       {embedded ? null : <LinkPullRequestDialogHost />}
       <ThreadVisitWatermark threadRef={routeThreadRef} />
       <ExpandedImageDialogHost threadKey={routeThreadKey} />

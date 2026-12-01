@@ -1146,31 +1146,39 @@ function UserMessageIntentMarker({
   readonly unread: boolean;
 }) {
   const gt = useGT();
+  const { onStopAndSend } = use(TimelineRowCtx);
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <div
-            className="me-1 flex items-center justify-end gap-1 text-xs leading-none text-muted-foreground"
-            data-user-message-intent={intent}
-          />
-        }
-      >
-        <Redo2Icon aria-hidden="true" className="size-3" />
-        {unread
-          ? gt("Steer · waiting to be read")
-          : gt("Steer", { $context: "noun, a message that steers the running turn" })}
-      </TooltipTrigger>
-      <TooltipPopup side="top">
-        {unread
-          ? gt(
-              "Waiting for the agent to read this. It reads steers between steps, after a running command finishes.",
-            )
-          : intent === "promoted_queued_to_steer"
-            ? gt("Originally queued, then promoted to steer the active turn")
-            : gt("Steered the active turn")}
-      </TooltipPopup>
-    </Tooltip>
+    <div className="flex items-center justify-end gap-1">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <div
+              className="me-1 flex items-center justify-end gap-1 text-xs leading-none text-muted-foreground"
+              data-user-message-intent={intent}
+            />
+          }
+        >
+          <Redo2Icon aria-hidden="true" className="size-3" />
+          {unread
+            ? gt("Steer · waiting to be read")
+            : gt("Steer", { $context: "noun, a message that steers the running turn" })}
+        </TooltipTrigger>
+        <TooltipPopup side="top">
+          {unread
+            ? gt(
+                "Waiting for the agent to read this. It reads steers between steps, after a running command finishes. Stop and send ends the turn now and sends it next.",
+              )
+            : intent === "promoted_queued_to_steer"
+              ? gt("Originally queued, then promoted to steer the active turn")
+              : gt("Steered the active turn")}
+        </TooltipPopup>
+      </Tooltip>
+      {unread && onStopAndSend !== undefined ? (
+        <Button type="button" size="xs" variant="ghost" onClick={onStopAndSend}>
+          {gt("Stop and send")}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

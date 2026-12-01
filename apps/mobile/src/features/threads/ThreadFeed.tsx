@@ -369,6 +369,8 @@ export interface ThreadFeedProps {
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
   readonly dispatchingMessageId: MessageId | null;
   readonly onEditPendingMessage: ((message: QueuedThreadMessage) => void) | null;
+  /** Stops the running turn so an unread steer is read next. Null when the turn cannot be stopped. */
+  readonly onStopAndSend: (() => void) | null;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   /** Null while the thread's creation is queued: reading detail then caches a not-found as deleted. */
@@ -1972,6 +1974,7 @@ function renderFeedEntry(
     | "skills"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
+    | "onStopAndSend"
     | "threadId"
     | "workspaceRoot"
     | "worktreeSetup"
@@ -2342,13 +2345,10 @@ function renderFeedEntry(
           : null);
       const foldExpanded = foldRowId !== null && (props.expandedWorkRows[foldRowId] ?? false);
       const bubbleBodyVisible = foldRowId === null || foldExpanded;
+      const steerUnread = message.projectedItem?.item.status === "pending";
       const intentBadge = props.userMessageGrouping.continuesSteer
         ? null
-        : resolveUserMessageIntentBadge(
-            message.inputIntent,
-            message.projectedItem?.item.status === "pending",
-            props.m,
-          );
+        : resolveUserMessageIntentBadge(message.inputIntent, steerUnread, props.m);
       const referenceIds = new Set(
         collectComposerContextReferences(message.text).map((reference) => reference.contextId),
       );
@@ -2599,6 +2599,18 @@ function renderFeedEntry(
                     {intentBadge.label}
                   </Text>
                 </View>
+              ) : null}
+              {intentBadge?.unread && props.onStopAndSend !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={props.m(msg("Stop and send"))}
+                  hitSlop={8}
+                  onPress={props.onStopAndSend}
+                >
+                  <Text className="font-t3-medium text-xs text-foreground-secondary underline">
+                    {props.m(msg("Stop and send"))}
+                  </Text>
+                </Pressable>
               ) : null}
               {intentBadge ? (
                 <Text
@@ -4276,6 +4288,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             setupDetailsOpen,
             onOpenSetupDetails: openSetupDetails,
             onEditPendingMessage: props.onEditPendingMessage,
+            onStopAndSend: props.onStopAndSend,
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,
