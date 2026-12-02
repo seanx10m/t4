@@ -241,7 +241,44 @@ export function persistState(state: UiState): void {
   } catch {}
 }
 
-const debouncedPersistState = new Debouncer(persistState, { wait: 500 });
+const UI_STATE_KEYS = [
+  "projectExpandedById",
+  "projectOrder",
+  "sidebarProjectScopeKeys",
+  "threadLastVisitedAtById",
+  "threadChangedFilesExpandedById",
+  "defaultAdvertisedEndpointKey",
+  "pullRequestMergeMethod",
+] as const satisfies ReadonlyArray<keyof UiState>;
+
+/** What this window last read from or wrote to storage; a field that differs has an unsaved edit. */
+let savedState: UiState = readPersistedState();
+
+const persistAndRemember = (state: UiState) => {
+  persistState(state);
+  savedState = state;
+};
+
+const debouncedPersistState = new Debouncer(persistAndRemember, { wait: 500 });
+
+/**
+ * Another window saved. Fields this window has not edited since its last save take the other
+ * window's value; an edit still waiting in the debounce keeps its value and is saved as usual.
+ */
+export function mergeExternalUiState(
+  local: UiState,
+  saved: UiState,
+  external: UiState,
+): { readonly merged: UiState; readonly saved: UiState } {
+  const merged = { ...local };
+  const nextSaved = { ...saved };
+  for (const key of UI_STATE_KEYS) {
+    if (local[key] !== saved[key]) continue;
+    (merged as Record<string, unknown>)[key] = external[key];
+    (nextSaved as Record<string, unknown>)[key] = external[key];
+  }
+  return { merged, saved: nextSaved };
+}
 
 export function markThreadVisited(state: UiState, threadId: string, visitedAt: string): UiState {
   const visitedAtMs = Date.parse(visitedAt);
@@ -438,7 +475,7 @@ interface UiStateStore extends UiState {
 }
 
 export const useUiStateStore = create<UiStateStore>((set) => ({
-  ...readPersistedState(),
+  ...savedState,
   markThreadVisited: (threadId, visitedAt) =>
     set((state) => markThreadVisited(state, threadId, visitedAt)),
   markThreadUnread: (threadId, latestTurnCompletedAt) =>
@@ -458,9 +495,30 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
     ),
 }));
 
-useUiStateStore.subscribe((state) => debouncedPersistState.maybeExecute(state));
+let applyingExternalState = false;
+useUiStateStore.subscribe((state) => {
+  // An adopted save is already in storage; writing it back would answer the other window's write.
+  if (!applyingExternalState) debouncedPersistState.maybeExecute(state);
+});
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  // Fires only for writes from another window on this origin (multi-window desktop). Each
+  // window saves its whole state, so without this the last one to save would erase the rest.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== PERSISTED_STATE_KEY) return;
+    const result = mergeExternalUiState(
+      useUiStateStore.getState(),
+      savedState,
+      readPersistedState(),
+    );
+    savedState = result.saved;
+    applyingExternalState = true;
+    try {
+      useUiStateStore.setState(result.merged);
+    } finally {
+      applyingExternalState = false;
+    }
+  });
   window.addEventListener("beforeunload", () => {
     debouncedPersistState.flush();
   });

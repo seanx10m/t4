@@ -1,3 +1,4 @@
+import { rehydrateOnStorageEvent } from "./lib/rehydrateOnStorageEvent";
 import {
   parseScopedThreadKey,
   scopedThreadKey,
@@ -1318,6 +1319,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
     },
   ),
 );
+
+rehydrateOnStorageEvent(useRightPanelStore);
 
 useRightPanelStore.subscribe((next, previous) => {
   if (next.closeRevisionByThreadKey === previous.closeRevisionByThreadKey) return;

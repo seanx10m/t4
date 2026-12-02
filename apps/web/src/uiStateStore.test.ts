@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   legacyProjectCwdPreferenceKey,
   markThreadUnread,
+  mergeExternalUiState,
   markThreadVisited,
   parsePersistedState,
   PERSISTED_STATE_KEY,
@@ -91,6 +92,27 @@ describe("uiStateStore pure functions", () => {
     const next = reorderProjects(makeUiState(), currentOrder, [keyALocal, keyARemote], [keyC]);
 
     expect(next.projectOrder).toEqual([keyB, keyC, keyALocal, keyARemote]);
+  });
+});
+
+describe("mergeExternalUiState", () => {
+  it("takes another window's save for fields not edited here and keeps unsaved local edits", () => {
+    const saved = makeUiState();
+    const local = makeUiState({ projectOrder: ["local"] });
+    const external = makeUiState({
+      projectOrder: ["external"],
+      threadLastVisitedAtById: { "thread-1": "2026-01-01T00:00:00.000Z" },
+    });
+    // The unedited fields share the saved state's references, as they do in the store.
+    Object.assign(local, { threadLastVisitedAtById: saved.threadLastVisitedAtById });
+
+    const result = mergeExternalUiState(local, saved, external);
+
+    expect(result.merged.projectOrder).toEqual(["local"]);
+    expect(result.merged.threadLastVisitedAtById).toEqual(external.threadLastVisitedAtById);
+    // The local edit still differs from what storage holds, so the pending save still writes it.
+    expect(result.saved.projectOrder).toBe(saved.projectOrder);
+    expect(result.saved.threadLastVisitedAtById).toBe(external.threadLastVisitedAtById);
   });
 });
 

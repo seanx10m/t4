@@ -500,6 +500,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta folders project tree classic sidebar")],
   },
   {
+    id: "multi-window",
+    title: msg("Multiple windows"),
+    to: "/settings/labs",
+    desktopOnly: true,
+    searchTerms: [msg("beta labs new window dock menu several windows desktop")],
+  },
+  {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
     to: "/settings/labs",

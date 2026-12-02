@@ -43,6 +43,7 @@ import * as ElectronApp from "../electron/ElectronApp.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
+import { readMultiWindowEnabled } from "./DesktopThreadClaims.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 
 const TITLEBAR_HEIGHT = 40;
@@ -127,6 +128,8 @@ export class DesktopWindow extends Context.Service<
     readonly createMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
+    /** Opens another app window beside the focused one. Does nothing unless multi-window is on. */
+    readonly openNewWindow: Effect.Effect<void, DesktopWindowError>;
     readonly activate: Effect.Effect<void, DesktopWindowError>;
     readonly createMainIfBackendReady: Effect.Effect<void, DesktopWindowError>;
     readonly showConnectingSplash: Effect.Effect<void>;
@@ -247,6 +250,37 @@ function windowBoundsEqual(
     left.width === right.width &&
     left.height === right.height
   );
+}
+
+const NEW_WINDOW_CASCADE_OFFSET_PX = 28;
+
+/** A new window sits down and right of the one it opens from, kept on that window's display. */
+export function cascadeWindowBounds(
+  base: DisplayBounds,
+  displays: readonly DisplayBounds[],
+): DesktopAppSettings.DesktopWindowBounds {
+  const shifted = {
+    x: base.x + NEW_WINDOW_CASCADE_OFFSET_PX,
+    y: base.y + NEW_WINDOW_CASCADE_OFFSET_PX,
+    width: base.width,
+    height: base.height,
+  };
+  if (
+    displays.length === 0 ||
+    displays.some((display) => windowFitsWithinDisplay(shifted, display))
+  ) {
+    return shifted;
+  }
+  const display = displayMatching(base, displays) ?? displays[0]!;
+  const width = Math.min(base.width, display.width);
+  const height = Math.min(base.height, display.height);
+  // Past the display edge: start the cascade over at the display's top-left corner.
+  return {
+    x: Math.min(display.x + NEW_WINDOW_CASCADE_OFFSET_PX, display.x + display.width - width),
+    y: Math.min(display.y + NEW_WINDOW_CASCADE_OFFSET_PX, display.y + display.height - height),
+    width,
+    height,
+  };
 }
 
 export function resolveInitialMainWindowBounds(
@@ -407,7 +441,9 @@ export const make = Effect.gen(function* () {
   const revealMain = Effect.fn("desktop.window.revealMain")((window: Electron.BrowserWindow) =>
     Effect.suspend(() => pendingMainReveals.get(window) ?? electronWindow.reveal(window)),
   );
-  let flushMainWindowBounds: Effect.Effect<void> = Effect.void;
+  const boundsFlushers = new Set<Effect.Effect<void>>();
+  // Bounds persist from the last-focused window only, as the single-window app did.
+  let lastFocusedWindow: Electron.BrowserWindow | undefined;
 
   const dismissConnectingSplash = Effect.gen(function* () {
     const splash = yield* Ref.getAndSet(splashWindowRef, Option.none());
@@ -441,10 +477,10 @@ export const make = Effect.gen(function* () {
     yield* previewManager.reapplyZoom();
   });
 
-  const createWindow = Effect.fn("desktop.window.createWindow")(function* (): Effect.fn.Return<
-    Option.Option<Electron.BrowserWindow>,
-    DesktopWindowError
-  > {
+  const createWindow = Effect.fn("desktop.window.createWindow")(function* (
+    // The window an additional window cascades from; none for the app's first window.
+    cascadeFrom: Option.Option<Electron.BrowserWindow> = Option.none(),
+  ): Effect.fn.Return<Option.Option<Electron.BrowserWindow>, DesktopWindowError> {
     if (yield* Ref.get(desktopState.quitting)) return Option.none();
     yield* previewManager.getBrowserSession();
     const applicationUrl = getDesktopUrl(environment.isDevelopment);
@@ -469,9 +505,21 @@ export const make = Effect.gen(function* () {
         : yield* logWindowWarning("failed to read connected displays; using defaults", {
             cause: displayBoundsResult.cause,
           }).pipe(Effect.as<readonly Electron.Rectangle[]>([]));
-    const initialBounds = resolveInitialMainWindowBounds(persistedBounds, displayBounds);
+    const additionalWindow = Option.isSome(cascadeFrom);
+    const initialBounds = Option.match(cascadeFrom, {
+      onNone: () => resolveInitialMainWindowBounds(persistedBounds, displayBounds),
+      onSome: (from) =>
+        cascadeWindowBounds(
+          from.isMaximized() || from.isFullScreen() ? from.getNormalBounds() : from.getBounds(),
+          displayBounds,
+        ),
+    });
     const restoredPersistedBounds = persistedBounds !== null && initialBounds === persistedBounds;
-    if (persistedBounds !== null && initialBounds === DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE) {
+    if (
+      !additionalWindow &&
+      persistedBounds !== null &&
+      initialBounds === DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE
+    ) {
       yield* logWindowWarning("saved main window bounds could not be restored; using defaults");
     }
     if (yield* Ref.get(desktopState.quitting)) return Option.none();
@@ -511,7 +559,8 @@ export const make = Effect.gen(function* () {
     }
     let boundsPersistFiber: Fiber.Fiber<void, never> | undefined;
     let pendingBoundsPersistFiber: Fiber.Fiber<void, never> | undefined;
-    let boundsPersistenceEnabled = persistedBounds === null || restoredPersistedBounds;
+    let boundsPersistenceEnabled =
+      additionalWindow || persistedBounds === null || restoredPersistedBounds;
     let lastPersistableState: {
       readonly bounds: DesktopAppSettings.DesktopWindowBounds;
       readonly isMaximized: boolean;
@@ -549,7 +598,10 @@ export const make = Effect.gen(function* () {
       : (readPersistableState()?.bounds ?? null);
     const fallbackWindowMaximized = persistedSettings.mainWindowMaximized;
     const persistCurrentBounds = (): Fiber.Fiber<void, never> | undefined => {
-      if (!boundsPersistenceEnabled) {
+      if (
+        !boundsPersistenceEnabled ||
+        (lastFocusedWindow !== undefined && lastFocusedWindow !== window)
+      ) {
         return pendingBoundsPersistFiber;
       }
       const state = readPersistableState();
@@ -612,9 +664,10 @@ export const make = Effect.gen(function* () {
         fiber === undefined ? Effect.void : Fiber.join(fiber).pipe(Effect.asVoid),
       ),
     );
-    flushMainWindowBounds = flushBoundsPersist;
+    boundsFlushers.add(flushBoundsPersist);
+    if (additionalWindow) lastFocusedWindow = window;
 
-    yield* previewManager.setMainWindow(window);
+    yield* previewManager.registerWindow(window);
     if (yield* Ref.get(desktopState.quitting)) {
       yield* electronWindow.destroyAll;
       return Option.none();
@@ -1011,7 +1064,7 @@ export const make = Effect.gen(function* () {
       firstRevealComplete = true;
       pendingMainReveals.delete(window);
       window.webContents.setBackgroundThrottling(true);
-      if (persistedSettings.mainWindowMaximized) window.maximize();
+      if (persistedSettings.mainWindowMaximized && !additionalWindow) window.maximize();
       yield* electronWindow.reveal(window);
       yield* dismissConnectingSplash;
     });
@@ -1021,10 +1074,14 @@ export const make = Effect.gen(function* () {
       void runPromise(revealWhenReady);
     });
 
-    // Desktop IPC only answers the main window, so register it before its renderer can call in.
+    // Desktop IPC only answers app windows, so register it before its renderer can call in.
     yield* electronWindow.setMain(window);
+    window.on("focus", () => {
+      lastFocusedWindow = window;
+      void runPromise(electronWindow.setMain(window));
+    });
     loadApplication();
-    if (environment.isDevelopment) {
+    if (environment.isDevelopment && !additionalWindow) {
       window.webContents.openDevTools({ mode: "detach" });
     }
 
@@ -1032,6 +1089,8 @@ export const make = Effect.gen(function* () {
       if (!backendHasStarted) mainClosedDuringStartup = true;
       clearDevelopmentLoadRetry();
       clearBoundsPersist();
+      boundsFlushers.delete(flushBoundsPersist);
+      if (lastFocusedWindow === window) lastFocusedWindow = undefined;
       void runPromise(electronWindow.clearMain(Option.some(window)));
     });
 
@@ -1055,6 +1114,19 @@ export const make = Effect.gen(function* () {
     }
     return yield* createMain;
   }).pipe(mainWindowMutex.withPermits(1), Effect.withSpan("desktop.window.ensureMain"));
+
+  const openNewWindow = Effect.gen(function* () {
+    if (yield* Ref.get(desktopState.quitting)) return;
+    if (!(yield* readMultiWindowEnabled(clientSettings))) return;
+    if (yield* waitingForBackend) return;
+    const focused = yield* electronWindow.main;
+    if (Option.isNone(focused)) {
+      yield* createMain;
+      return;
+    }
+    yield* createWindow(focused);
+    yield* logWindowInfo("additional window created");
+  }).pipe(mainWindowMutex.withPermits(1), Effect.withSpan("desktop.window.openNewWindow"));
 
   const requireWindow = (window: Option.Option<Electron.BrowserWindow>) =>
     Option.match(window, {
@@ -1160,6 +1232,7 @@ export const make = Effect.gen(function* () {
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
     revealOrCreateMain,
+    openNewWindow,
     prepareCaptureReveal: Effect.gen(function* () {
       const existingWindow = yield* currentMainWindow;
       if (Option.isSome(existingWindow) && !pendingMainReveals.has(existingWindow.value)) {
@@ -1198,9 +1271,9 @@ export const make = Effect.gen(function* () {
     handleBackendNotReady: Ref.set(backendReadyRef, false).pipe(
       Effect.withSpan("desktop.window.handleBackendNotReady"),
     ),
-    flushMainWindowBounds: Effect.suspend(() => flushMainWindowBounds).pipe(
-      Effect.withSpan("desktop.window.flushMainWindowBounds"),
-    ),
+    flushMainWindowBounds: Effect.suspend(() =>
+      Effect.all([...boundsFlushers], { concurrency: "unbounded", discard: true }),
+    ).pipe(Effect.withSpan("desktop.window.flushMainWindowBounds")),
     dispatchMenuAction: Effect.fn("desktop.window.dispatchMenuAction")(function* (action, options) {
       yield* Effect.annotateCurrentSpan({ action });
       yield* dispatchRendererEvent(MENU_ACTION_CHANNEL, action, options);

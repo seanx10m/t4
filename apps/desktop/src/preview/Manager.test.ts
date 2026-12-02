@@ -1968,7 +1968,7 @@ describe("PreviewManager", () => {
             .mockReturnValueOnce(first.promise)
             .mockReturnValueOnce(second.promise);
           const hostThrottling = vi.fn();
-          yield* manager.setMainWindow({
+          yield* manager.registerWindow({
             isDestroyed: () => false,
             once: vi.fn(),
             webContents: { setBackgroundThrottling: hostThrottling },
@@ -2083,7 +2083,7 @@ describe("PreviewManager", () => {
         yield* manager.createTab("tab_capture_throttling_2");
         yield* manager.registerWebview("tab_capture_throttling_1", 41);
         yield* manager.registerWebview("tab_capture_throttling_2", 42);
-        yield* manager.setMainWindow({
+        yield* manager.registerWindow({
           isDestroyed: () => false,
           once: vi.fn(),
           webContents: { setBackgroundThrottling },
@@ -2120,7 +2120,7 @@ describe("PreviewManager", () => {
 
         yield* manager.createTab("tab_capture_throttling_failure");
         yield* manager.registerWebview("tab_capture_throttling_failure", 42);
-        yield* manager.setMainWindow({
+        yield* manager.registerWindow({
           isDestroyed: () => false,
           once: vi.fn(),
           webContents: { setBackgroundThrottling },
@@ -2170,10 +2170,10 @@ describe("PreviewManager", () => {
         fromId.mockReturnValue(guest);
         yield* manager.createTab("tab_shutdown");
         yield* manager.registerWebview("tab_shutdown", 42);
-        yield* manager.setMainWindow({
+        yield* manager.registerWindow({
           isDestroyed: () => false,
           once: (event: string, listener: () => void) => windowEvents.set(event, listener),
-          webContents: { setBackgroundThrottling: vi.fn() },
+          webContents: Object.assign(host, { setBackgroundThrottling: vi.fn() }),
         } as never);
         yield* manager.startRecording("tab_shutdown");
         const pip = makeTestPictureInPictureWindow();
@@ -2196,7 +2196,7 @@ describe("PreviewManager", () => {
         yield* Deferred.await(cleanupStarted);
         let destroyed = false;
         const replacement = yield* manager
-          .setMainWindow({
+          .registerWindow({
             isDestroyed: () => destroyed,
             once: vi.fn(),
             webContents: { setBackgroundThrottling: vi.fn() },
@@ -2242,14 +2242,14 @@ describe("PreviewManager", () => {
 
         yield* manager.createTab("tab_replaced_window_close");
         yield* manager.registerWebview("tab_replaced_window_close", 42);
-        yield* manager.setMainWindow({
+        yield* manager.registerWindow({
           isDestroyed: () => false,
           once: vi.fn((event: string, listener: () => void) => {
             if (event === "closed") closeFirstWindow = listener;
           }),
           webContents: { setBackgroundThrottling: firstWindowThrottling },
         } as never);
-        yield* manager.setMainWindow({
+        yield* manager.registerWindow({
           isDestroyed: () => false,
           once: vi.fn(),
           webContents: { setBackgroundThrottling: replacementWindowThrottling },
@@ -2288,12 +2288,12 @@ describe("PreviewManager", () => {
         yield* manager.createTab("tab_window_close_race");
         yield* manager.registerWebview("tab_window_close_recording", 42);
         yield* manager.registerWebview("tab_window_close_race", 43);
-        yield* manager.setMainWindow({
+        yield* manager.registerWindow({
           isDestroyed: () => false,
           once: vi.fn((event: string, listener: () => void) => {
             if (event === "closed") closeMainWindow = listener;
           }),
-          webContents: { setBackgroundThrottling: firstWindowThrottling },
+          webContents: Object.assign(host, { setBackgroundThrottling: firstWindowThrottling }),
         } as never);
         yield* manager.startRecording("tab_window_close_recording");
         expect(firstWindowThrottling.mock.calls).toEqual([[false]]);
@@ -2314,12 +2314,84 @@ describe("PreviewManager", () => {
         host.displayMediaHandler()?.({ frame: host.mainFrame }, (value) => grants.push(value));
         expect(grants).toEqual([{}]);
 
-        yield* manager.setMainWindow({
+        yield* manager.registerWindow({
           isDestroyed: () => false,
           once: vi.fn(),
           webContents: { setBackgroundThrottling: replacementWindowThrottling },
         } as never);
         expect(replacementWindowThrottling).not.toHaveBeenCalled();
+      }),
+    ),
+  );
+
+  effectIt.effect("keeps each window's recordings and throttling apart", () =>
+    withManager((manager) =>
+      Effect.gen(function* () {
+        const capturePage = vi.fn(async () => ({
+          toJPEG: () => Buffer.from("recording-frame"),
+          getSize: () => ({ width: 1280, height: 720 }),
+        }));
+        const makeWindow = () => {
+          const throttling = vi.fn();
+          let close: (() => void) | undefined;
+          const host = Object.assign(makeTestHostWebContents(), {
+            setBackgroundThrottling: throttling,
+          });
+          const window = {
+            isDestroyed: () => false,
+            once: vi.fn((event: string, listener: () => void) => {
+              if (event === "closed") close = listener;
+            }),
+            webContents: host,
+          };
+          return { host, window, throttling, close: () => close?.() };
+        };
+        const first = makeWindow();
+        const second = makeWindow();
+        const firstGuest = makeTestPreviewWebContents(capturePage, 41, first.host);
+        const secondGuest = makeTestPreviewWebContents(capturePage, 42, second.host);
+        const strayGuest = makeTestPreviewWebContents(capturePage, 43, makeTestHostWebContents());
+        const guests = new Map([
+          [41, firstGuest],
+          [42, secondGuest],
+          [43, strayGuest],
+        ]);
+        fromId.mockImplementation((id) => (id === undefined ? null : (guests.get(id) ?? null)));
+
+        yield* manager.registerWindow(first.window as never);
+        yield* manager.registerWindow(second.window as never);
+        for (const tabId of ["tab_first", "tab_second", "tab_stray"]) {
+          yield* manager.createTab(tabId);
+        }
+        yield* manager.registerWebview("tab_first", 41);
+        yield* manager.registerWebview("tab_second", 42);
+
+        // A webview hosted by a window the manager does not know is refused, and so is a
+        // second window taking over a tab that lives in another.
+        const stray = yield* Effect.exit(manager.registerWebview("tab_stray", 43));
+        expect(Exit.isFailure(stray)).toBe(true);
+        guests.set(42, makeTestPreviewWebContents(capturePage, 42, first.host));
+        const takeover = yield* Effect.exit(manager.registerWebview("tab_second", 42));
+        expect(Exit.isFailure(takeover)).toBe(true);
+        guests.set(42, secondGuest);
+
+        yield* manager.startRecording("tab_first");
+        first.host.displayMediaHandler()?.({ frame: first.host.mainFrame }, () => {});
+        yield* manager.startRecording("tab_second");
+        expect(first.throttling.mock.calls).toEqual([[false]]);
+        expect(second.throttling.mock.calls).toEqual([[false]]);
+
+        first.close();
+        yield* Effect.yieldNow;
+        yield* Effect.yieldNow;
+        expect(firstGuest.setBackgroundThrottling.mock.calls).toEqual([[false], [true]]);
+        expect(secondGuest.setBackgroundThrottling.mock.calls).toEqual([[false]]);
+        expect(second.throttling.mock.calls).toEqual([[false]]);
+
+        const firstRestart = yield* Effect.exit(manager.startRecording("tab_first"));
+        expect(Exit.isFailure(firstRestart)).toBe(true);
+        yield* manager.stopRecording("tab_second");
+        expect(second.throttling.mock.calls).toEqual([[false], [true]]);
       }),
     ),
   );
@@ -2349,7 +2421,7 @@ describe("PreviewManager", () => {
 
         yield* manager.createTab("tab_window_close_warmup");
         yield* manager.registerWebview("tab_window_close_warmup", 42);
-        yield* manager.setMainWindow({
+        yield* manager.registerWindow({
           isDestroyed: () => false,
           once: vi.fn((event: string, listener: () => void) => {
             if (event === "closed") closeMainWindow = listener;

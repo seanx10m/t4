@@ -1102,6 +1102,13 @@ export interface DesktopBridge {
    */
   revealWindow: () => Promise<void>;
   /**
+   * Multi-window only: report the thread this window now shows (`null` for none). `false` means
+   * another window already has it open; main focused that window, so the caller should step back.
+   */
+  claimThread?: (threadKey: string | null) => Promise<boolean>;
+  /** Multi-window only: open another app window. */
+  openNewWindow?: () => Promise<void>;
+  /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so
    * `navigator.language` and the default `Intl` locale are pinned to `en-US`

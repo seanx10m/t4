@@ -5,7 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { DesktopUpdateCheckResult, DesktopUpdateState } from "@t3tools/contracts";
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  type DesktopUpdateCheckResult,
+  type DesktopUpdateState,
+} from "@t3tools/contracts";
 import * as Electron from "electron";
 import { vi } from "vite-plus/test";
 
@@ -19,6 +23,7 @@ import * as ElectronMenu from "../electron/ElectronMenu.ts";
 import * as DesktopApplicationMenu from "./DesktopApplicationMenu.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import { createInitialDesktopUpdateState } from "../updates/updateMachine.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
@@ -60,6 +65,8 @@ const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
 } satisfies ElectronApp.ElectronApp["Service"]);
 
 interface MenuServices {
+  readonly multiWindow?: boolean | undefined;
+  readonly dockTemplates?: Array<readonly Electron.MenuItemConstructorOptions[]>;
   readonly checkResult?: DesktopUpdateCheckResult;
   readonly shownMessageBox?: Deferred.Deferred<Electron.MessageBoxOptions>;
 }
@@ -96,6 +103,7 @@ const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
     createMain: Effect.die("unexpected createMain"),
     ensureMain: Effect.die("unexpected ensureMain"),
     revealOrCreateMain: Effect.die("unexpected revealOrCreateMain"),
+    openNewWindow: Effect.void,
     activate: Effect.void,
     createMainIfBackendReady: Effect.void,
     showConnectingSplash: Effect.void,
@@ -114,10 +122,12 @@ const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
 
 const layerElectronMenu = (
   applicationMenuTemplate: Deferred.Deferred<readonly Electron.MenuItemConstructorOptions[]>,
+  dockTemplates: Array<readonly Electron.MenuItemConstructorOptions[]> = [],
 ) =>
   Layer.succeed(ElectronMenu.ElectronMenu, {
     setApplicationMenu: (template) =>
       Deferred.succeed(applicationMenuTemplate, template).pipe(Effect.asVoid),
+    setDockMenu: (template) => Effect.sync(() => void dockTemplates.push(template)),
     popupTemplate: () => Effect.void,
     showContextMenu: () => Effect.succeedNone,
   } satisfies ElectronMenu.ElectronMenu["Service"]);
@@ -134,7 +144,18 @@ const configureMenu = (
   }).pipe(
     Effect.provide(
       DesktopApplicationMenu.layer.pipe(
-        Layer.provideMerge(layerElectronMenu(applicationMenuTemplate)),
+        Layer.provideMerge(layerElectronMenu(applicationMenuTemplate, services.dockTemplates)),
+        Layer.provideMerge(
+          services.multiWindow === undefined
+            ? Layer.empty
+            : Layer.succeed(DesktopClientSettings.DesktopClientSettings, {
+                get: Effect.succeedSome({
+                  ...DEFAULT_CLIENT_SETTINGS,
+                  multiWindowEnabled: services.multiWindow,
+                }),
+                set: () => Effect.void,
+              }),
+        ),
         Layer.provideMerge(layerDesktopWindow(selectedAction)),
         Layer.provideMerge(layerDesktopUpdates(services)),
         Layer.provideMerge(layerElectronDialog(services)),
@@ -197,6 +218,70 @@ const checkForUpdatesFromMacMenu = (state: Partial<DesktopUpdateState>) =>
   });
 
 describe("DesktopApplicationMenu", () => {
+  const fileMenuLabels = (
+    template: readonly Electron.MenuItemConstructorOptions[],
+  ): ReadonlyArray<string | undefined> => {
+    const fileMenu = template.find((item) => item.label === "File");
+    if (!Array.isArray(fileMenu?.submenu)) throw new Error("Expected File submenu.");
+    return fileMenu.submenu.map((item) => item.label);
+  };
+
+  it.effect("lists New Window in the File and Dock menus only while multi-window is on", () =>
+    Effect.gen(function* () {
+      const run = (multiWindow: boolean | undefined) =>
+        Effect.gen(function* () {
+          const applicationMenuTemplate =
+            yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
+          const selectedAction = yield* Deferred.make<string>();
+          const dockTemplates: Array<readonly Electron.MenuItemConstructorOptions[]> = [];
+          yield* configureMenu(
+            selectedAction,
+            applicationMenuTemplate,
+            { platform: "darwin" },
+            { multiWindow, dockTemplates },
+          );
+          return {
+            file: fileMenuLabels(yield* Deferred.await(applicationMenuTemplate)),
+            dockTemplates,
+            template: yield* Deferred.await(applicationMenuTemplate),
+          };
+        });
+
+      const off = yield* run(false);
+      assert.notInclude(off.file, "New Window");
+      assert.deepEqual(off.dockTemplates, []);
+      const unset = yield* run(undefined);
+      assert.deepEqual(unset.file, off.file);
+
+      const on = yield* run(true);
+      assert.include(on.file, "New Window");
+      const fileItems = on.template.find((item) => item.label === "File")?.submenu;
+      if (!Array.isArray(fileItems)) throw new Error("Expected File submenu.");
+      const newWindow = fileItems.find((item) => item.label === "New Window");
+      assert.strictEqual(newWindow?.accelerator, "Cmd+Ctrl+N");
+      assert.deepEqual(
+        on.dockTemplates.map((template) => template.map((item) => item.label)),
+        [["New Window"]],
+      );
+
+      const applicationMenuTemplate =
+        yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
+      yield* configureMenu(
+        yield* Deferred.make<string>(),
+        applicationMenuTemplate,
+        { platform: "linux" },
+        { multiWindow: true },
+      );
+      const linuxFile = (yield* Deferred.await(applicationMenuTemplate)).find(
+        (item) => item.label === "File",
+      )?.submenu;
+      if (!Array.isArray(linuxFile)) throw new Error("Expected File submenu.");
+      const linuxNewWindow = linuxFile.find((item) => item.label === "New Window");
+      assert.isDefined(linuxNewWindow);
+      assert.isUndefined(linuxNewWindow.accelerator);
+    }),
+  );
+
   it.effect("leaves the accelerator to Chromium instead of injecting a paste", () =>
     Effect.gen(function* () {
       const selectedAction = yield* Deferred.make<string>();

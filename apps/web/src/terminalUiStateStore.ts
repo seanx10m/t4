@@ -1,3 +1,4 @@
+import { rehydrateOnStorageEvent } from "./lib/rehydrateOnStorageEvent";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
@@ -844,3 +845,5 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
     },
   ),
 );
+
+rehydrateOnStorageEvent(useTerminalUiStateStore);

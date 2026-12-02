@@ -38,8 +38,8 @@ const make = Effect.gen(function* () {
 
   const flush = Effect.gen(function* () {
     if (listening === null || pending.length === 0) return;
-    const window = yield* electronWindow.currentMainOrFirst;
-    if (Option.isNone(window) || window.value.webContents !== listening) return;
+    const windows = yield* electronWindow.appWindows;
+    if (!windows.some((window) => window.webContents === listening)) return;
     if (listening.isDestroyed()) {
       stopListening();
       return;

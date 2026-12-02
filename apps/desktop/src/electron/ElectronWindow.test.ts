@@ -3,6 +3,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import type * as Electron from "electron";
 import { beforeEach, vi } from "vite-plus/test";
@@ -204,6 +205,35 @@ describe("ElectronWindow", () => {
         assert.strictEqual(error.cause, cause);
       }
       assert.equal(vi.mocked(laterWindow.destroy).mock.calls.length, 1);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("tracks several app windows: the last focused is main, and closing falls back", () =>
+    Effect.gen(function* () {
+      const electronWindow = yield* ElectronWindow.ElectronWindow;
+      const make = (id: number) =>
+        ({ isDestroyed: () => false, webContents: { id } }) as unknown as Electron.BrowserWindow;
+      const first = make(1);
+      const second = make(2);
+      const main = () => electronWindow.main.pipe(Effect.map(Option.getOrUndefined));
+
+      yield* electronWindow.setMain(first);
+      yield* electronWindow.setMain(second);
+      assert.strictEqual(yield* main(), second);
+      assert.lengthOf(yield* electronWindow.appWindows, 2);
+
+      yield* electronWindow.setMain(first);
+      assert.strictEqual(yield* main(), first);
+      assert.strictEqual(
+        Option.getOrUndefined(yield* electronWindow.appWindowForSender(2)),
+        second,
+      );
+      assert.isTrue(Option.isNone(yield* electronWindow.appWindowForSender(3)));
+
+      yield* electronWindow.clearMain(Option.some(first));
+      assert.strictEqual(yield* main(), second);
+      yield* electronWindow.clearMain(Option.none());
+      assert.isUndefined(yield* main());
     }).pipe(Effect.provide(layerTest)),
   );
 

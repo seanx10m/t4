@@ -79,6 +79,7 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   MonitorIcon,
+  AppWindowIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -478,6 +479,7 @@ function OpenCommandPaletteDialog(props: {
     setHighlightedItemValue(null);
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
+  const multiWindowEnabled = useClientSettings((settings) => settings.multiWindowEnabled);
   const createProject = useAtomCommand(projectEnvironment.create, {
     reportFailure: false,
   });
@@ -1458,6 +1460,19 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (portForwardItem) actionItems.push(portForwardItem);
+
+  if (multiWindowEnabled && window.desktopBridge?.openNewWindow) {
+    actionItems.push({
+      kind: "action",
+      value: "action:new-window",
+      searchTerms: ["new window", "another window", "open window"],
+      title: gt("New window"),
+      icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await window.desktopBridge?.openNewWindow?.();
+      },
+    });
+  }
 
   const promptLinkTarget = paletteRouteTarget
     ? paletteRouteTarget.kind === "server"

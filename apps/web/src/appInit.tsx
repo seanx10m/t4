@@ -60,6 +60,7 @@ import { primaryServerConfigAtom } from "./state/server";
 import { environmentShell } from "./state/shell";
 import { installChatRouteCommands } from "./shortcuts/chatRouteCommands";
 import { startWorkspaceFocus } from "./lib/workspaceFocus";
+import { createThreadClaimReporter } from "./threadClaims";
 import { m } from "./i18n/messages";
 import { startI18n, subscribeI18n } from "./i18n/runtime";
 import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommands";
@@ -250,6 +251,37 @@ function startThreadOverlayRetention(router: AppRouter): void {
   });
 }
 
+/** Multi-window desktop: reports the open thread so main can keep each thread in one window. */
+function startThreadClaims(router: AppRouter): void {
+  const bridge = window.desktopBridge;
+  if (!isElectron || !bridge?.claimThread) return;
+  const claimThread = bridge.claimThread;
+  const readOpenThreadKey = () => {
+    const ref = readOpenThreadRef(router);
+    return ref === null ? null : scopedThreadKey(ref);
+  };
+  const { report, reset } = createThreadClaimReporter({
+    claim: claimThread,
+    stepBack: (refusedThreadKey) => {
+      // The answer can arrive after the user has already moved on; leave a newer route alone.
+      if (readOpenThreadKey() !== refusedThreadKey) return;
+      if (router.history.canGoBack()) router.history.back();
+      else void router.navigate({ to: "/", replace: true });
+    },
+  });
+  const update = () => {
+    if (!getClientSettings().multiWindowEnabled) {
+      // Main drops its claims when the setting goes off; report afresh when it comes back on.
+      reset();
+      return;
+    }
+    void report(readOpenThreadKey());
+  };
+  router.subscribe("onResolved", update);
+  subscribeClientSettings(update);
+  update();
+}
+
 /**
  * Starts every app-lifetime service once, before the first render, and returns the router.
  * They run for the life of the page, so their disposers are dropped here.
@@ -285,6 +317,7 @@ export function startAppServices(): AppRouter {
   installCommandPaletteCommands(router);
   registerOpenFavoriteEditorCommand();
   startThreadOverlayRetention(router);
+  startThreadClaims(router);
   // Drafts promote as their server threads arrive, wherever the user is.
   subscribeDraftThreadPromotion({
     registry: appAtomRegistry,
