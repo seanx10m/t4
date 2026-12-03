@@ -83,7 +83,12 @@ export function ThreadPriorityChip(props: {
   }
   return (
     <Menu>
-      <Tooltip>
+      <Tooltip
+        // Closing the menu returns focus to the chip, which would pin the tooltip over the row above.
+        onOpenChange={(open, details) => {
+          if (open && details.reason === "trigger-focus") details.cancel();
+        }}
+      >
         <TooltipTrigger
           render={
             <MenuTrigger
