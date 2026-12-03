@@ -2214,24 +2214,30 @@ export const layerWithOptions = (
         );
       });
 
-      /** An exclusive runtime configures MCP at open, so it reopens once nothing would be lost. */
-      const releaseForLinkedEnvironments = Effect.fn(
-        "ProviderSessionManager.releaseForLinkedEnvironments",
-      )(function* (entry: LiveSessionEntry) {
-        if (
-          entry.supportsMultipleProviderThreads ||
-          entry.runtime.canResumeAfterRestart === false ||
-          entry.openedWithLinkedEnvironments === undefined ||
-          entry.busyTurns.size > 0
-        ) {
-          return;
-        }
-        const linkedEnvironments = yield* readLinkedEnvironments;
-        if (
-          typeof linkedEnvironments !== "boolean" ||
-          linkedEnvironments === entry.openedWithLinkedEnvironments
-        ) {
-          return;
+      const releaseBeforeReuse = Effect.fn("ProviderSessionManager.releaseBeforeReuse")(function* (
+        entry: LiveSessionEntry,
+      ) {
+        if (entry.runtime.canResumeAfterRestart === false || entry.busyTurns.size > 0) return;
+        const reopen =
+          entry.runtime.shouldReopenWhenIdle !== undefined &&
+          (yield* entry.runtime.shouldReopenWhenIdle);
+        let detail = "Reopening the provider session with current credentials.";
+        if (!reopen) {
+          // Exclusive runtimes configure linked environments when they open.
+          if (
+            entry.supportsMultipleProviderThreads ||
+            entry.openedWithLinkedEnvironments === undefined
+          ) {
+            return;
+          }
+          const linkedEnvironments = yield* readLinkedEnvironments;
+          if (
+            typeof linkedEnvironments !== "boolean" ||
+            linkedEnvironments === entry.openedWithLinkedEnvironments
+          ) {
+            return;
+          }
+          detail = "Linked environments changed; reopening the provider session.";
         }
         const providerSessionId = entry.runtime.providerSessionId;
         // Any activity during these reads bumps the generation and keeps the runtime.
@@ -2269,7 +2275,7 @@ export const layerWithOptions = (
         yield* releaseEntry({
           providerSessionId,
           reason: "idle_timeout",
-          detail: "Linked environments changed; reopening the provider session.",
+          detail,
           onlyIfIdleGeneration: generation,
           keepIf: hasUnfinishedRecords,
         }).pipe(logReleaseFailure(providerSessionId));
@@ -3023,7 +3029,7 @@ export const layerWithOptions = (
               }
               const key = sessionKey(input.providerSessionId);
               const live = (yield* Ref.get(sessions)).get(key);
-              if (live !== undefined) yield* releaseForLinkedEnvironments(live);
+              if (live !== undefined) yield* releaseBeforeReuse(live);
               const existing = (yield* Ref.get(sessions)).get(key);
               if (existing !== undefined) {
                 const attached = existing.attachedThreadIds.has(input.threadId);

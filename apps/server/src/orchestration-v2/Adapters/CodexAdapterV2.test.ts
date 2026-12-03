@@ -7808,6 +7808,14 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       notification: false,
       expectedClass: "provider_error",
     },
+    {
+      name: "stale-login",
+      code: "unauthorized",
+      message:
+        "Your access token could not be refreshed because you have since logged out or signed in to another account. Please sign in again.",
+      notification: false,
+      expectedClass: "provider_error",
+    },
     ...([false, true] as const).map(
       (notification) =>
         ({
@@ -8254,6 +8262,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       if (terminal?.status !== "failed") return;
       assert.equal(terminal.failure.class, scenario.expectedClass);
       assert.equal(terminal.threadDisposition, "reusable");
+      assert.equal(
+        yield* harness.runtime.shouldReopenWhenIdle ?? Effect.succeed(false),
+        scenario.expectedClass === "usage_limit" || scenario.name === "stale-login",
+      );
       if (scenario.name === "message-reset")
         assert.equal(
           terminal.failure.resetAt,
