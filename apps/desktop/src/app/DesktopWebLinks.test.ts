@@ -32,6 +32,7 @@ const makeWindow = () => {
         ElectronWindow.ElectronWindow,
         ElectronWindow.ElectronWindow.of({
           currentMainOrFirst: Effect.succeedSome(window),
+          appWindows: Effect.succeed([window]),
           reveal: (target: Electron.BrowserWindow) => Effect.sync(() => void revealed.push(target)),
         } as unknown as ElectronWindow.ElectronWindow["Service"]),
       ),

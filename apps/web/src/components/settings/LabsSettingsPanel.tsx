@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { isElectron } from "~/env";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
@@ -27,6 +28,7 @@ export function LabsSettingsPanel() {
         <PromptSuggestionsRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
+        <MultiWindowRow />
       </SettingsSection>
     </SettingsPageContainer>
   );
@@ -57,6 +59,30 @@ function BoringSidebarRow() {
         </div>
       ) : null}
     </SettingsRow>
+  );
+}
+
+/** Desktop app only: the main process builds the New Window menus from this setting. */
+function MultiWindowRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  if (!isElectron) return null;
+  return (
+    <SettingsRow
+      {...searchableSetting("multi-window")}
+      description={gt(
+        "Open several windows at once from File > New Window, the Dock menu, or the command palette. A thread opens in one window only; opening it elsewhere brings its window forward.",
+      )}
+      control={
+        <Switch
+          checked={settings.multiWindowEnabled}
+          onCheckedChange={(checked) => updateSettings({ multiWindowEnabled: Boolean(checked) })}
+          aria-label={gt("Multiple windows")}
+        />
+      }
+    />
   );
 }
 

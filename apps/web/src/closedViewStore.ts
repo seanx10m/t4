@@ -1,3 +1,4 @@
+import { rehydrateOnStorageEvent } from "./lib/rehydrateOnStorageEvent";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   ChatFileAttachment,
@@ -153,3 +154,5 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
     },
   ),
 );
+
+rehydrateOnStorageEvent(useClosedViewStore);

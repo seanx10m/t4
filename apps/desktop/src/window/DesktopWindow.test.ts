@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
-import { DesktopSnapShotId } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS, DesktopSnapShotId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -167,6 +167,10 @@ const layerDesktopClientSettings = Layer.mock(DesktopClientSettings.DesktopClien
   get: Effect.succeedNone,
 });
 
+const layerMultiWindowClientSettings = Layer.mock(DesktopClientSettings.DesktopClientSettings)({
+  get: Effect.succeedSome({ ...DEFAULT_CLIENT_SETTINGS, multiWindowEnabled: true }),
+});
+
 const layerElectronApp = Layer.mock(ElectronApp.ElectronApp)({
   quit: Effect.void,
 });
@@ -197,6 +201,7 @@ const layerDesktopServerExposure = Layer.succeed(DesktopServerExposure.DesktopSe
 
 const layerElectronMenu = Layer.succeed(ElectronMenu.ElectronMenu, {
   setApplicationMenu: () => Effect.void,
+  setDockMenu: () => Effect.void,
   popupTemplate: () => Effect.void,
   showContextMenu: () => Effect.succeedNone,
 } satisfies ElectronMenu.ElectronMenu["Service"]);
@@ -231,6 +236,7 @@ function layerTest(input: {
   readonly createCount: Ref.Ref<number>;
   readonly mainWindow: Ref.Ref<Option.Option<Electron.BrowserWindow>>;
   readonly createdWindowOptions?: Electron.BrowserWindowConstructorOptions[];
+  readonly multiWindowEnabled?: boolean;
   readonly desktopSettings?: DesktopAppSettings.DesktopSettings;
   readonly mainWindowBoundsUpdates?: DesktopAppSettings.DesktopWindowBounds[];
   readonly mainWindowMaximizedUpdates?: boolean[];
@@ -307,6 +313,8 @@ function layerTest(input: {
       input.focusedWindow === undefined
         ? Ref.get(input.mainWindow)
         : Effect.succeedSome(input.focusedWindow),
+    appWindows: Ref.get(input.mainWindow).pipe(Effect.map(Option.toArray)),
+    appWindowForSender: () => Ref.get(input.mainWindow),
     setMain: (window) => Ref.set(input.mainWindow, Option.some(window)),
     clearMain: () => Ref.set(input.mainWindow, Option.none()),
     prepareReveal: () => Effect.succeed(false),
@@ -336,12 +344,15 @@ function layerTest(input: {
           ? layerDesktopEnvironment
           : layerDesktopEnvironmentFor(input.platform),
         layerDesktopAppSettings,
-        layerDesktopClientSettings,
+        input.multiWindowEnabled === true
+          ? layerMultiWindowClientSettings
+          : layerDesktopClientSettings,
         layerDesktopServerExposure,
         DesktopState.layer,
         layerElectronApp,
         Layer.succeed(ElectronMenu.ElectronMenu, {
           setApplicationMenu: () => Effect.void,
+          setDockMenu: () => Effect.void,
           showContextMenu: () => Effect.succeedNone,
           popupTemplate: input.onPopupTemplate ?? (() => Effect.void),
         }),
@@ -366,7 +377,7 @@ function layerTest(input: {
         }),
         Layer.mock(PreviewManager.PreviewManager)({
           getBrowserSession: () => Effect.succeed({} as Electron.Session),
-          setMainWindow: input.setPreviewMainWindow ?? (() => Effect.void),
+          registerWindow: input.setPreviewMainWindow ?? (() => Effect.void),
           prepareWebview: () => Effect.void,
           isBrowserPartition: (partition) => partition.startsWith("persist:t3code-preview-"),
           getBrowserPartition: () => Effect.succeed("persist:t3code-preview-test"),
@@ -437,6 +448,8 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
       main: Ref.get(mainWindow),
       currentMainOrFirst,
       focusedMainOrFirst: currentMainOrFirst,
+      appWindows: Ref.get(mainWindow).pipe(Effect.map(Option.toArray)),
+      appWindowForSender: () => Ref.get(mainWindow),
       setMain: (window) => Ref.set(mainWindow, Option.some(window)),
       clearMain: () => Ref.set(mainWindow, Option.none()),
       prepareReveal: () => Effect.succeed(false),
@@ -478,7 +491,7 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
           }),
           Layer.mock(PreviewManager.PreviewManager)({
             getBrowserSession: () => Effect.succeed({} as Electron.Session),
-            setMainWindow: () => Effect.void,
+            registerWindow: () => Effect.void,
             isBrowserPartition: (partition) => partition.startsWith("persist:t3code-preview-"),
             getBrowserPartition: () => Effect.succeed("persist:t3code-preview-test"),
           }),
@@ -507,6 +520,19 @@ describe("DesktopWindow", () => {
     assert.deepEqual(
       DesktopWindow.resolveInitialMainWindowBounds(persistedBounds, [displays[0]!]),
       DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE,
+    );
+  });
+
+  it("cascades a new window down and right, and wraps at the display edge", () => {
+    const displays = [{ x: 0, y: 0, width: 1920, height: 1080 }];
+
+    assert.deepEqual(
+      DesktopWindow.cascadeWindowBounds({ x: 100, y: 80, width: 1100, height: 780 }, displays),
+      { x: 128, y: 108, width: 1100, height: 780 },
+    );
+    assert.deepEqual(
+      DesktopWindow.cascadeWindowBounds({ x: 820, y: 300, width: 1100, height: 780 }, displays),
+      { x: 28, y: 28, width: 1100, height: 780 },
     );
   });
 
@@ -572,6 +598,37 @@ describe("DesktopWindow", () => {
       }),
     );
   });
+
+  it.effect.each([false, true])(
+    "opens an additional cascaded window only while multi-window is on (on=%s)",
+    (multiWindowEnabled) =>
+      Effect.gen(function* () {
+        const fake = makeFakeBrowserWindow();
+        const createCount = yield* Ref.make(0);
+        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+        const createdWindowOptions: Electron.BrowserWindowConstructorOptions[] = [];
+        const layer = layerTest({
+          window: fake.window,
+          createCount,
+          mainWindow,
+          createdWindowOptions,
+          multiWindowEnabled,
+          desktopSettings: {
+            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+            localEnvironmentEnabled: false,
+          },
+        });
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.createMainIfBackendReady;
+          yield* desktopWindow.openNewWindow;
+          assert.equal(yield* Ref.get(createCount), multiWindowEnabled ? 2 : 1);
+          if (multiWindowEnabled) {
+            assert.deepEqual([createdWindowOptions[1]?.x, createdWindowOptions[1]?.y], [28, 28]);
+          }
+        }).pipe(Effect.provide(layer));
+      }),
+  );
 
   it.effect(
     "opens and reopens the window without backend readiness when local execution is disabled",

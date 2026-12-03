@@ -580,7 +580,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   let forwardedShortcuts: ReadonlyArray<PreviewForwardedShortcut> = [];
   const annotationThemeRef = yield* Ref.make(DEFAULT_ANNOTATION_THEME);
   const annotationSendEnabled = new Map<string, boolean>();
-  const mainWindowRef = yield* Ref.make<Option.Option<BrowserWindow>>(Option.none());
   const tabsRef = yield* SynchronizedRef.make<ReadonlyMap<string, PreviewTabState>>(new Map());
   const attachedRef = yield* Ref.make<ReadonlyMap<number, ManagedListeners>>(new Map());
   const listenersRef = yield* Ref.make<ReadonlySet<Listener>>(new Set());
@@ -606,9 +605,13 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   // Legacy tab capture is unsupported (electron/electron#44618); recording uses setDisplayMediaRequestHandler.
   let pendingRecording: PendingRecording | null = null;
   const displayMediaHandlerSessions = new WeakSet<Session>();
-  let frameCaptureWindowOpen = true;
-  let currentMainWindow: BrowserWindow | undefined;
-  let mainWindowCleanupFiber: Fiber.Fiber<void, never> | undefined;
+  // App windows in registration order. A tab lives in the window hosting its webview; its frame
+  // capture, throttling, and cleanup follow that window alone.
+  const appWindows: BrowserWindow[] = [];
+  const tabWindows = new Map<string, BrowserWindow>();
+  // Frame capture is refused once every window has closed; before any window exists it is not.
+  let windowRegistered = false;
+  let windowCleanupFiber: Fiber.Fiber<void, never> | undefined;
   const tabLifecycleLocks = new Map<
     string,
     { readonly semaphore: Semaphore.Semaphore; users: number }
@@ -705,10 +708,33 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       window.webContents.setBackgroundThrottling(enabled),
     );
   });
-  const setFrameCaptureBackgroundThrottling = Effect.fnUntraced(function* (enabled: boolean) {
-    const mainWindow = yield* Ref.get(mainWindowRef);
-    if (Option.isNone(mainWindow)) return;
-    yield* setWindowBackgroundThrottling(mainWindow.value, enabled);
+  /** The window hosting the tab's webview; a tab not yet attached falls back to the newest window. */
+  const windowForTab = Effect.fnUntraced(function* (tabId: string) {
+    const cached = tabWindows.get(tabId);
+    if (cached !== undefined && appWindows.includes(cached)) return Option.some(cached);
+    const tab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
+    const wc = tab?.webContentsId == null ? null : webContents.fromId(tab.webContentsId);
+    const host = wc?.hostWebContents;
+    const hosting = host
+      ? appWindows.find((window) => !window.isDestroyed() && window.webContents === host)
+      : undefined;
+    if (hosting !== undefined) {
+      tabWindows.set(tabId, hosting);
+      return Option.some(hosting);
+    }
+    return Option.fromNullishOr(appWindows.at(-1) ?? null);
+  });
+  const windowHasOtherCaptureTab = Effect.fnUntraced(function* (
+    sessions: ReadonlyMap<string, FrameCaptureSession>,
+    tabId: string,
+    window: BrowserWindow,
+  ) {
+    for (const otherTabId of sessions.keys()) {
+      if (otherTabId === tabId) continue;
+      const other = yield* windowForTab(otherTabId);
+      if (Option.isSome(other) && other.value === window) return true;
+    }
+    return false;
   });
   const setFrameCaptureWebContentsBackgroundThrottling = Effect.fnUntraced(function* (
     wc: Electron.WebContents,
@@ -826,8 +852,12 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         yield* restoreFrameCaptureWebContentsBackgroundThrottling(
           current.unthrottledWebContentsIds,
         );
-        if (remainingSessions.size === 0) {
-          yield* setFrameCaptureBackgroundThrottling(true).pipe(
+        const captureWindow = yield* windowForTab(tabId);
+        if (
+          Option.isSome(captureWindow) &&
+          !(yield* windowHasOtherCaptureTab(remainingSessions, tabId, captureWindow.value))
+        ) {
+          yield* setWindowBackgroundThrottling(captureWindow.value, true).pipe(
             Effect.retry({ times: 2 }),
             Effect.catch((error) =>
               Effect.logWarning("Failed to restore preview frame capture throttling.", { error }),
@@ -842,15 +872,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       ),
       Effect.uninterruptible,
     );
-  });
-
-  const stopAllRecordings = Effect.fn("PreviewManager.stopAllRecordings")(function* () {
-    pendingRecording = null;
-    const sessions = yield* SynchronizedRef.get(frameCaptureSessionsRef);
-    yield* Effect.forEach(sessions.keys(), (tabId) => stopFrameCapture(tabId, "recording"), {
-      concurrency: "unbounded",
-      discard: true,
-    });
   });
 
   const deliverEvent = (
@@ -1716,31 +1737,50 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     yield* install().pipe(Effect.onError(() => Scope.close(scope, Exit.void).pipe(Effect.ignore)));
   });
 
-  const setMainWindow = Effect.fn("PreviewManager.setMainWindow")(function* (
+  const registerWindow = Effect.fn("PreviewManager.registerWindow")(function* (
     window: BrowserWindow,
   ) {
-    if (mainWindowCleanupFiber) {
-      yield* Fiber.join(mainWindowCleanupFiber);
-      mainWindowCleanupFiber = undefined;
+    if (windowCleanupFiber) {
+      yield* Fiber.join(windowCleanupFiber);
+      windowCleanupFiber = undefined;
     }
     yield* SynchronizedRef.modifyEffect(frameCaptureSessionsRef, (sessions) =>
       Effect.gen(function* () {
-        // Cleanup or lock acquisition can outlive the replacement window.
+        // Cleanup or lock acquisition can outlive the window.
         if (window.isDestroyed()) return [undefined, sessions] as const;
-        if (sessions.size > 0) {
-          yield* setWindowBackgroundThrottling(window, false);
+        appWindows.push(window);
+        windowRegistered = true;
+        for (const tabId of sessions.keys()) {
+          const hosting = yield* windowForTab(tabId);
+          if (Option.isSome(hosting) && hosting.value === window) {
+            yield* setWindowBackgroundThrottling(window, false);
+            break;
+          }
         }
-        yield* Ref.set(mainWindowRef, Option.some(window));
-        currentMainWindow = window;
-        frameCaptureWindowOpen = true;
         window.once("closed", () => {
-          if (currentMainWindow !== window) return;
-          currentMainWindow = undefined;
-          frameCaptureWindowOpen = false;
-          mainWindowCleanupFiber = runFork(
-            Effect.all([closeAllPictureInPicture(), stopAllRecordings()], {
-              concurrency: "unbounded",
-              discard: true,
+          const index = appWindows.indexOf(window);
+          if (index < 0) return;
+          appWindows.splice(index, 1);
+          const previousCleanup = windowCleanupFiber;
+          windowCleanupFiber = runFork(
+            Effect.gen(function* () {
+              if (previousCleanup) yield* Fiber.join(previousCleanup);
+              const tabIds = [...(yield* SynchronizedRef.get(tabsRef)).keys()];
+              // Only this window's tabs: its PiP windows and recordings end, the others go on.
+              const owned = tabIds.filter((tabId) => tabWindows.get(tabId) === window);
+              if (pendingRecording !== null && owned.includes(pendingRecording.tabId)) {
+                pendingRecording = null;
+              }
+              yield* Effect.forEach(
+                owned,
+                (tabId) =>
+                  Effect.all([closePictureInPicture(tabId), stopFrameCapture(tabId, "recording")], {
+                    concurrency: 2,
+                    discard: true,
+                  }),
+                { concurrency: "unbounded", discard: true },
+              );
+              for (const tabId of owned) tabWindows.delete(tabId);
             }).pipe(Effect.ignore),
           );
         });
@@ -1817,6 +1857,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         discard: true,
       },
     );
+    tabWindows.delete(tabId);
     const tab = yield* SynchronizedRef.modify(tabsRef, (tabs) => {
       const current = tabs.get(tabId);
       if (!current) return [Option.none<PreviewTabState>(), tabs] as const;
@@ -1893,15 +1934,24 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return yield* new PreviewTabNotFoundError({ tabId });
     }
     const wc = webContents.fromId(webContentsId);
-    const mainWindow = yield* Ref.get(mainWindowRef);
+    const hostWindow = wc
+      ? appWindows.find((window) => window.webContents === wc.hostWebContents)
+      : undefined;
+    const owningWindow = tabWindows.get(tabId);
     if (
       !wc ||
       wc.isDestroyed() ||
       wc.getType() !== "webview" ||
-      (Option.isSome(mainWindow) && wc.hostWebContents !== mainWindow.value.webContents)
+      (appWindows.length > 0 && hostWindow === undefined) ||
+      // A tab lives in one window; another window cannot take its webview over.
+      (hostWindow !== undefined &&
+        owningWindow !== undefined &&
+        appWindows.includes(owningWindow) &&
+        owningWindow !== hostWindow)
     ) {
       return yield* new PreviewWebContentsNotFoundError({ tabId, webContentsId });
     }
+    if (hostWindow !== undefined) tabWindows.set(tabId, hostWindow);
     yield* rendererHistory.register(wc, { surface: "preview", tabId });
     const attached = yield* Ref.get(attachedRef);
     const annotationTheme = yield* Ref.get(annotationThemeRef);
@@ -2447,7 +2497,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           if (decoded.value.sessionId !== voice.sessionId) return;
           runFork(
             Effect.gen(function* () {
-              const window = yield* Ref.get(mainWindowRef);
+              const window = yield* windowForTab(tabId);
               if (Option.isNone(window) || window.value.isDestroyed()) return;
               yield* attempt({ operation: "annotationVoice.forward", tabId }, () =>
                 window.value.webContents.send(
@@ -2983,7 +3033,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       frameCaptureSessionsRef,
       (sessions) => {
         return Effect.gen(function* () {
-          if (!frameCaptureWindowOpen) {
+          const captureWindow = yield* windowForTab(tabId);
+          if (Option.isNone(captureWindow) && windowRegistered) {
             return yield* new PreviewMainWindowClosedError({ tabId });
           }
           const tab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
@@ -3016,13 +3067,16 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               }),
             ] as const;
           }
-          if (sessions.size === 0) {
-            yield* setFrameCaptureBackgroundThrottling(false);
+          const firstInWindow =
+            Option.isSome(captureWindow) &&
+            !(yield* windowHasOtherCaptureTab(sessions, tabId, captureWindow.value));
+          if (firstInWindow) {
+            yield* setWindowBackgroundThrottling(captureWindow.value, false);
           }
           yield* setFrameCaptureWebContentsBackgroundThrottling(wc, false).pipe(
             Effect.onError(() =>
-              sessions.size === 0
-                ? setFrameCaptureBackgroundThrottling(true).pipe(Effect.ignore)
+              firstInWindow
+                ? setWindowBackgroundThrottling(captureWindow.value, true).pipe(Effect.ignore)
                 : Effect.void,
             ),
           );
@@ -3115,16 +3169,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   ) {
     yield* pictureInPictureMutationSemaphore.withPermit(closePictureInPictureUnlocked(tabId));
   });
-
-  const closeAllPictureInPicture = Effect.fn("PreviewManager.closeAllPictureInPicture")(
-    function* () {
-      const sessions = yield* SynchronizedRef.get(pictureInPictureSessionsRef);
-      yield* Effect.forEach(sessions.keys(), closePictureInPicture, {
-        concurrency: "unbounded",
-        discard: true,
-      });
-    },
-  );
 
   const openPictureInPicture = Effect.fn("PreviewManager.openPictureInPicture")(function* (
     tabId: string,
@@ -3474,7 +3518,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
             webContentsId: wc.id,
           });
         }
-        if (!frameCaptureWindowOpen || requestWebContents.isDestroyed()) {
+        if (
+          (Option.isNone(yield* windowForTab(tabId)) && windowRegistered) ||
+          requestWebContents.isDestroyed()
+        ) {
           return yield* new PreviewMainWindowClosedError({ tabId });
         }
         installDisplayMediaRequestHandler(requestWebContents.session);
@@ -3735,7 +3782,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     setShown,
     setCaptureDrawn,
     setColorScheme,
-    setMainWindow,
+    registerWindow,
     setForwardedShortcuts: (shortcuts: ReadonlyArray<PreviewForwardedShortcut>) =>
       Effect.sync(() => {
         forwardedShortcuts = shortcuts;
@@ -3901,7 +3948,8 @@ export type PreviewManagerError = typeof PreviewManagerError.Type;
 export class PreviewManager extends Context.Service<
   PreviewManager,
   {
-    readonly setMainWindow: (window: BrowserWindow) => Effect.Effect<void, PreviewManagerError>;
+    /** Adds an app window. Tabs hosted by it are cleaned up when it closes; other windows' tabs are not. */
+    readonly registerWindow: (window: BrowserWindow) => Effect.Effect<void, PreviewManagerError>;
     readonly setForwardedShortcuts: (
       shortcuts: ReadonlyArray<PreviewForwardedShortcut>,
     ) => Effect.Effect<void>;
@@ -4076,7 +4124,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   );
 
   return PreviewManager.of({
-    setMainWindow: operations.setMainWindow,
+    registerWindow: operations.registerWindow,
     setForwardedShortcuts: operations.setForwardedShortcuts,
     getBrowserSession: Effect.fn("PreviewManager.getBrowserSession")(
       function* (scope, persistent, namespace) {

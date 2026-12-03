@@ -136,6 +136,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     return () => ipcRenderer.removeListener(IpcChannels.TRACKPAD_SCROLL_END_CHANNEL, handler);
   },
   revealWindow: () => ipcRenderer.invoke(IpcChannels.REVEAL_WINDOW_CHANNEL),
+  claimThread: (threadKey) => ipcRenderer.invoke(IpcChannels.CLAIM_THREAD_CHANNEL, threadKey),
+  openNewWindow: () => ipcRenderer.invoke(IpcChannels.OPEN_NEW_WINDOW_CHANNEL),
   getPrimaryPasteEnabled: () => primaryPasteEnabled,
   getSystemLocale: () => {
     const result = ipcRenderer.sendSync(IpcChannels.GET_SYSTEM_LOCALE_CHANNEL);

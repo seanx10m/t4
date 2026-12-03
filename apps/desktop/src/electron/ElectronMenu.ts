@@ -28,6 +28,7 @@ export interface ElectronMenuTemplateInput {
 
 const ElectronMenuOperation = Schema.Literals([
   "set-application-menu",
+  "set-dock-menu",
   "popup-template",
   "show-context-menu",
 ]);
@@ -52,6 +53,10 @@ export class ElectronMenu extends Context.Service<
   ElectronMenu,
   {
     readonly setApplicationMenu: (
+      template: readonly Electron.MenuItemConstructorOptions[],
+    ) => Effect.Effect<void>;
+    /** macOS Dock menu; an empty template removes it. Other platforms ignore it. */
+    readonly setDockMenu: (
       template: readonly Electron.MenuItemConstructorOptions[],
     ) => Effect.Effect<void>;
     readonly showContextMenu: (
@@ -205,6 +210,27 @@ export const make = Effect.gen(function* () {
             cause,
           }),
       }).pipe(Effect.orDie);
+    }),
+    setDockMenu: Effect.fn("ElectronMenu.setDockMenu")(function (template) {
+      return platform !== "darwin"
+        ? Effect.void
+        : Effect.try({
+            try: () => {
+              Electron.app.dock?.setMenu(
+                template.length === 0
+                  ? (null as unknown as Electron.Menu)
+                  : Electron.Menu.buildFromTemplate([...template]),
+              );
+            },
+            catch: (cause) =>
+              new ElectronMenuOperationError({
+                operation: "set-dock-menu",
+                platform,
+                windowId: null,
+                itemCount: template.length,
+                cause,
+              }),
+          }).pipe(Effect.orDie);
     }),
     popupTemplate: Effect.fn("ElectronMenu.popupTemplate")(function (input) {
       return input.template.length === 0

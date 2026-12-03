@@ -1,3 +1,4 @@
+import { rehydrateOnStorageEvent } from "./lib/rehydrateOnStorageEvent";
 import {
   scopedProjectKey,
   scopedThreadKey,
@@ -315,6 +316,8 @@ export const useBrowserHistoryStore = create<BrowserHistoryStoreState>()(
     },
   ),
 );
+
+rehydrateOnStorageEvent(useBrowserHistoryStore);
 
 export function mergeBrowserHistoryState(
   persistedState: unknown,

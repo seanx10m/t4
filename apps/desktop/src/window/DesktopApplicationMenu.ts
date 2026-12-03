@@ -15,6 +15,7 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { applyLanguage, m, onLocaleChange } from "../i18n/messages.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
+import { readMultiWindowEnabled } from "./DesktopThreadClaims.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 
 export class DesktopApplicationMenuActionError extends Schema.TaggedError<DesktopApplicationMenuActionError>()(
@@ -67,6 +68,16 @@ const runMainContentsCommand = Effect.fn("desktop.menu.runMainContentsCommand")(
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
   yield* desktopWindow.runMainContentsCommand(command);
 });
+
+const openNewWindowFromMenu = Effect.fn("desktop.menu.openNewWindow")(
+  function* (): Effect.fn.Return<
+    void,
+    DesktopWindow.DesktopWindowError,
+    DesktopWindow.DesktopWindow
+  > {
+    yield* (yield* DesktopWindow.DesktopWindow).openNewWindow;
+  },
+);
 
 const checkForUpdatesFromMenu = Effect.gen(function* () {
   const updates = yield* DesktopUpdates.DesktopUpdates;
@@ -190,7 +201,20 @@ export const make = Effect.gen(function* () {
     );
   };
 
+  let dockMenuInstalled = false;
   const configure = Effect.gen(function* () {
+    const multiWindow = Option.isSome(clientSettings)
+      ? yield* readMultiWindowEnabled(clientSettings.value)
+      : false;
+    const newWindowLabel = m(msg("New Window"));
+    const newWindowClick = () => runMenuEffect("new-window", openNewWindowFromMenu());
+    const newWindowItem: Electron.MenuItemConstructorOptions = {
+      label: newWindowLabel,
+      // Mod+N, Mod+Alt+N, Mod+Shift+N and Mod+Shift+O belong to new-thread commands. Elsewhere the
+      // command palette opens windows.
+      ...(environment.platform === "darwin" ? { accelerator: "Cmd+Ctrl+N" } : {}),
+      click: newWindowClick,
+    };
     const checkForUpdatesClick = () => {
       runMenuEffect("check-for-updates", handleCheckForUpdatesMenuClick);
     };
@@ -248,6 +272,7 @@ export const make = Effect.gen(function* () {
       {
         label: m(msg("File", { $context: "menu bar title" })),
         submenu: [
+          ...(multiWindow ? [newWindowItem, { type: "separator" as const }] : []),
           ...(environment.platform === "darwin"
             ? []
             : [
@@ -405,6 +430,12 @@ export const make = Effect.gen(function* () {
     );
 
     yield* electronMenu.setApplicationMenu(template);
+    if (multiWindow || dockMenuInstalled) {
+      yield* electronMenu.setDockMenu(
+        multiWindow ? [{ label: newWindowLabel, click: newWindowClick }] : [],
+      );
+      dockMenuInstalled = multiWindow;
+    }
   }).pipe(Effect.withSpan("desktop.menu.configure"));
 
   // Load the saved language before the first build so the menu never starts in English.
