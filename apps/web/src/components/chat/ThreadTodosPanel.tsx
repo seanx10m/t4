@@ -40,7 +40,7 @@ function StepMark({ step, changed }: { step: Step; changed: boolean }) {
   if (step.status === "running") {
     return (
       <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
-        <span className="size-2 rounded-full bg-info ring-2 ring-info/25 motion-safe:animate-status-pulse" />
+        <span className="size-2 rounded-full bg-info ring-4 ring-info/25" />
       </span>
     );
   }

@@ -292,7 +292,7 @@ const ThreadUpdateTool = Tool.make("t3_thread_update", {
 
 const ThreadTodosTool = Tool.make("t3_thread_todos", {
   description:
-    "This thread's todo list, shown live in its details panel. `new`: replace it with `steps` (2-5 words each) and an optional `title`. `step`: set `stepId` to `state` todo, active, or done the moment it changes. `clear`: remove it. `show`: read it. Keep one step active. Omit `threadId` for this thread.",
+    "Todo list in thread details. `new`: set `steps` (2-5 words), optional `title`. `step`: set `stepId` to `state` todo, active, or done. `clear`, `show`. Omit `threadId` for this thread.",
   parameters: ThreadTodosMcpInput,
   success: ThreadTodosMcpResult,
   failure: OrchestratorMcpFailure,
