@@ -79,4 +79,16 @@ describe("buildThreadActionMenuItems", () => {
     const items = buildThreadActionMenuItems({ ...baseState, canRename: false });
     expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(["rename"]);
   });
+
+  it.each([
+    [undefined, null],
+    [null, "priority:none"],
+    [2, "priority:2"],
+  ] as const)("shows priority only when enabled (priority: %s)", (priority, checked) => {
+    const menu = buildThreadActionMenuItems({ ...baseState, priority }).find(
+      (item) => item.id === "priority",
+    );
+    const checkedIds = menu?.children?.filter((child) => child.checked).map((child) => child.id);
+    expect(checkedIds ?? null).toEqual(checked === null ? null : [checked]);
+  });
 });

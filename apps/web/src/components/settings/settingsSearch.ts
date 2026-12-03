@@ -515,6 +515,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta boring sidebar folder rows multiline branch pull request details")],
   },
   {
+    id: "thread-priorities",
+    title: "Thread priorities",
+    to: "/settings/labs",
+    searchTerms: ["beta priority p0 p1 p2 p3 urgent important triage flag color chip outline"],
+  },
+  {
     id: "tool-call-visibility",
     title: msg("Tool calls in chat"),
     to: "/settings/chat",

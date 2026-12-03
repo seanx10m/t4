@@ -3746,8 +3746,31 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           step,
         );
       }
+      for (const [step, priority] of [
+        ["set", 1],
+        ["retry", 1],
+        ["change", 0],
+        ["clear", null],
+      ] as const) {
+        yield* orchestrator.dispatch({
+          type: "thread.priority.set",
+          commandId: CommandId.make(`runtime-layer-lifecycle-priority-${step}`),
+          threadId,
+          priority,
+        });
+        assert.equal(
+          shellOf(yield* orchestrator.getShellSnapshot()).priority ?? null,
+          priority,
+          step,
+        );
+        assert.equal(
+          (yield* orchestrator.getThreadProjection(threadId)).thread.priority ?? null,
+          priority,
+          step,
+        );
+      }
       const taggedShell = shellOf(yield* orchestrator.getShellSnapshot());
-      // Tags are not activity, so the thread keeps its place in thread lists.
+      // Tags and priority are not activity, so the thread keeps its place in thread lists.
       assert.equal(
         DateTime.toEpochMillis(taggedShell.updatedAt),
         DateTime.toEpochMillis(untaggedShell.updatedAt),

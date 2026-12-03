@@ -22,6 +22,7 @@ export function LabsSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt("Beta")}>
         <BoringSidebarRow />
+        <ThreadPrioritiesRow />
         {/* T4: guests arrive through T3 Connect, which this build never has. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : null}
         <LinkedEnvironmentsRow />
@@ -105,6 +106,26 @@ function BoringSidebarMultilineRow() {
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
           aria-label={gt("Two-line folder rows")}
+        />
+      }
+    />
+  );
+}
+
+function ThreadPrioritiesRow() {
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...searchableSetting("thread-priorities")}
+      description="Mark threads P0 to P3. The sidebar shows a colored chip and outlines the row in the priority's color."
+      control={
+        <Switch
+          checked={settings.threadPrioritiesEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ threadPrioritiesEnabled: Boolean(checked) })
+          }
+          aria-label="Thread priorities"
         />
       }
     />

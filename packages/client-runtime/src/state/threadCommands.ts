@@ -50,6 +50,7 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
+  setThreadPriority,
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -243,6 +244,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     setAutoSettle: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-auto-settle",
       execute: setThreadAutoSettle,
+      scheduler,
+      concurrency,
+    }),
+    setPriority: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-priority",
+      execute: setThreadPriority,
       scheduler,
       concurrency,
     }),
@@ -554,6 +561,10 @@ export function createThreadEnvironmentAtoms<R, E>(
       ...thread,
       pinnedAt: null,
       pinOrderKey: null,
+    })),
+    setPriority: optimistic.wrap(commands.setPriority, (thread, input) => ({
+      ...thread,
+      priority: input.priority,
     })),
     reorderPin: optimistic.wrap(commands.reorderPin, (thread, input) => ({
       ...thread,
