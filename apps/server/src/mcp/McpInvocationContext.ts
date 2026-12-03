@@ -171,9 +171,13 @@ export const threadLinkFor = (
   threadId: ThreadId,
   title?: string,
 ): string => {
-  // T4: no hosted app. Outside clients get a link on the origin their request reached.
+  // T4: no hosted app. Outside clients get a link on the origin their request reached;
+  // a thread's own agent and linked environments keep `t3-thread://` links that open in the app.
+  const client = scope.client;
   const hostedAppUrl =
-    scope.client?.hostedAppUrl ?? (scope.client?.linked === true ? undefined : scope.origin);
+    client === undefined || client.linked === true
+      ? undefined
+      : (client.hostedAppUrl ?? scope.origin);
   const ref = { environmentId: scope.environmentId, threadId };
   return hostedAppUrl === undefined
     ? formatThreadLink(ref, title)
