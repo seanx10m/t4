@@ -1576,7 +1576,7 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (
-    activeThread !== null &&
+    activeThread &&
     readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope)
   ) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
