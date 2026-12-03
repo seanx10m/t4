@@ -1,4 +1,5 @@
 import type { ThreadPriority } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 
 import { cn } from "~/lib/utils";
 import { THREAD_PRIORITIES, threadPriorityLabel } from "../threadActionMenu.logic";
@@ -66,6 +67,7 @@ export function ThreadPriorityChip(props: {
   readonly priority: ThreadPriority;
   readonly onChange: ((priority: ThreadPriority | null) => void) | null;
 }) {
+  const gt = useGT();
   const label = threadPriorityLabel(props.priority);
   const chipClassName = cn(
     "inline-flex h-4 shrink-0 items-center rounded-sm px-1 font-semibold text-2xs leading-none tabular-nums",
@@ -74,7 +76,7 @@ export function ThreadPriorityChip(props: {
   const { onChange } = props;
   if (onChange === null) {
     return (
-      <span role="img" aria-label={`Priority ${label}`} className={chipClassName}>
+      <span role="img" aria-label={gt("Priority {label}", { label })} className={chipClassName}>
         {label}
       </span>
     );
@@ -88,7 +90,7 @@ export function ThreadPriorityChip(props: {
               render={
                 <button
                   type="button"
-                  aria-label={`Priority ${label}. Change priority`}
+                  aria-label={gt("Priority {label}. Change priority", { label })}
                   onClick={(event) => event.stopPropagation()}
                   onDoubleClick={(event) => event.stopPropagation()}
                   onKeyDown={(event) => event.stopPropagation()}
@@ -103,7 +105,7 @@ export function ThreadPriorityChip(props: {
         >
           {label}
         </TooltipTrigger>
-        <TooltipPopup>Change priority</TooltipPopup>
+        <TooltipPopup>{gt("Change priority")}</TooltipPopup>
       </Tooltip>
       <MenuPopup side="bottom" align="start">
         <MenuRadioGroup
@@ -128,7 +130,7 @@ export function ThreadPriorityChip(props: {
                   )}
                 />
                 <span className="min-w-0 flex-1">
-                  {priority === null ? "None" : threadPriorityLabel(priority)}
+                  {priority === null ? gt("None") : threadPriorityLabel(priority)}
                 </span>
                 <MenuRadioItemIndicator />
               </span>

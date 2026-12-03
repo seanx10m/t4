@@ -256,7 +256,7 @@ export function useThreadActionMenu(input: {
         case "priority:2":
         case "priority:3":
         case "priority:none":
-          await reportFailure("Failed to set priority", () =>
+          await reportFailure(m(msg("Failed to set priority")), () =>
             setThreadPriority(threadRef, threadPriorityFromMenuId(action)),
           );
           return;

@@ -1916,8 +1916,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Failed to set priority",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            title: gt("Failed to set priority"),
+            description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
           }),
         );
       }

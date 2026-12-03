@@ -516,9 +516,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-priorities",
-    title: "Thread priorities",
+    title: msg("Thread priorities"),
     to: "/settings/labs",
-    searchTerms: ["beta priority p0 p1 p2 p3 urgent important triage flag color chip outline"],
+    searchTerms: [msg("beta priority p0 p1 p2 p3 urgent important triage flag color chip outline")],
   },
   {
     id: "tool-call-visibility",

@@ -186,11 +186,11 @@ export function buildThreadActionMenuItems(
       : [
           {
             id: "priority" as const,
-            label: "Priority",
+            label: resolve(msg("Priority")),
             icon: "flag",
             children: [...THREAD_PRIORITIES, null].map((level) => ({
               id: `priority:${level ?? "none"}` as const,
-              label: level === null ? "None" : threadPriorityLabel(level),
+              label: level === null ? resolve(msg("None")) : threadPriorityLabel(level),
               checked: level === state.priority,
             })),
           },
