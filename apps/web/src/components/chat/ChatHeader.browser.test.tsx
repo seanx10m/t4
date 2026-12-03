@@ -23,6 +23,7 @@ vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
 
 import { render, stubGlobal } from "../../../test/render";
 import { ChatHeader } from "./ChatHeader";
+import { requestThreadRename } from "./threadRenameRequest";
 
 function header(title: string) {
   return (
@@ -102,4 +103,18 @@ it("keeps the Escape that cancels a rename from also reaching window shortcuts",
   await expect.element(input).not.toBeInTheDocument();
   expect(persisted.title).toBe("New thread");
   expect(windowEscapes).toEqual([true]);
+});
+
+it("opens the title editor only for a rename request aimed at its thread", async () => {
+  persisted.title = "New thread";
+  await using screen = await render(header(persisted.title));
+  const environmentId = EnvironmentId.make("environment");
+  expect(requestThreadRename({ environmentId, threadId: ThreadId.make("other") })).toBe(false);
+  expect(requestThreadRename({ environmentId, threadId: ThreadId.make("thread") })).toBe(true);
+  const input = screen.getByRole("textbox", { name: "Thread title" });
+  await expect.element(input).toHaveFocus();
+  await input.fill("Renamed by shortcut");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(input).not.toBeInTheDocument();
+  expect(persisted.title).toBe("Renamed by shortcut");
 });

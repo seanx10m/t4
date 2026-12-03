@@ -9,6 +9,7 @@ import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-e
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
+import { requestThreadRename } from "./chat/threadRenameRequest";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import {
   announcedRun,
@@ -2693,6 +2694,13 @@ export default function ChatView(props: ChatViewProps) {
       ...threadLifecycleShortcuts,
       "thread.copyReference": ({ event }) => {
         if (!event.repeat) copyActiveThreadReference();
+      },
+      "thread.rename": ({ event }) => {
+        // A focused sidebar row renames itself; the sidebar's listener handles that.
+        if (event.target instanceof Element && event.target.closest("[data-sidebar-row]"))
+          return false;
+        if (activeThreadRef === null || event.repeat) return false;
+        return requestThreadRename(activeThreadRef);
       },
       "chat.find": () => {
         if (!isServerThread || serverConfig?.threadFind !== true || activeThreadKey === null)
