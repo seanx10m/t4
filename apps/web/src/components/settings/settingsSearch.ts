@@ -568,10 +568,10 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-todos-beta",
-    title: "Thread todos",
+    title: msg("Thread todos"),
     to: "/settings/labs",
     scope: "environment",
-    searchTerms: ["beta todo checklist plan steps progress t3 todos cli details panel"],
+    searchTerms: [msg("beta todo checklist plan steps progress t3 todos cli details panel")],
   },
   {
     id: "simlock-hosts",

@@ -1,5 +1,6 @@
 import type { EnvironmentId, ThreadId, ThreadTodoList } from "@t3tools/contracts";
 import { CheckIcon } from "lucide-react";
+import { useGT } from "gt-react";
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
@@ -60,9 +61,10 @@ export function ThreadTodosPanel(props: {
 }
 
 function ThreadTodosSection({ list }: { list: ThreadTodoList }) {
+  const gt = useGT();
   const changed = useChangedStepIds(list.steps);
   const { done, total } = todoProgress(list);
-  const title = list.explanation?.trim() || "Todos";
+  const title = list.explanation?.trim() || gt("Todos");
   return (
     <ThreadDetailsSection
       headingId="thread-details-todos-heading"
@@ -78,7 +80,7 @@ function ThreadTodosSection({ list }: { list: ThreadTodoList }) {
         <div
           className="mx-2.5 mb-1.5 h-1 overflow-hidden rounded-full bg-foreground/[0.07]"
           role="progressbar"
-          aria-label={`${title} progress`}
+          aria-label={gt("{title} progress", { title })}
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={done}

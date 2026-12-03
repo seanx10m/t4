@@ -20,7 +20,7 @@ export function ThreadDetailsItemsMenuItems() {
   const m = useMessages();
   // Todos is a Labs beta; offer its item only where some environment turned it on.
   const todosOffered = [...useServerConfigs().values()].some(
-    (config) => config?.settings.threadTodosEnabled === true,
+    (config) => config?.settings?.threadTodosEnabled === true,
   );
   return (
     <>

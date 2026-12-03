@@ -241,6 +241,8 @@ function PromptSuggestionsRow() {
 }
 
 function ThreadTodosRow() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   return (
@@ -248,18 +250,15 @@ function ThreadTodosRow() {
       serverScoped
       {...searchableSetting("thread-todos-beta")}
       settingKeys={["threadTodosEnabled"]}
-      description={
-        <>
-          Show the thread's todo list in thread details, with its progress on the details button.
-          Agents and scripts write their own with <code>t3 todos</code>.
-        </>
-      }
+      description={gt(
+        "Show the thread's todo list in thread details, with its progress on the details button. Agents and scripts write their own with t3 todos.",
+      )}
       control={
         <ScopedSwitch
           settingKeys={["threadTodosEnabled"]}
           checked={settings.threadTodosEnabled}
           onCheckedChange={(checked) => updateSettings({ threadTodosEnabled: Boolean(checked) })}
-          aria-label="Thread todos"
+          aria-label={gt("Thread todos")}
         />
       }
     />

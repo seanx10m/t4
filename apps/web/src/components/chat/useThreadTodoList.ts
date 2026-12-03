@@ -8,7 +8,7 @@ import { resolveThreadDetailsVisibility } from "./threadDetailsItems";
 export function useThreadTodoList(ref: ScopedThreadRef | null) {
   const configs = useServerConfigs();
   const enabled =
-    ref !== null && configs.get(ref.environmentId)?.settings.threadTodosEnabled === true;
+    ref !== null && configs.get(ref.environmentId)?.settings?.threadTodosEnabled === true;
   const visible = useClientSettings((settings) => resolveThreadDetailsVisibility(settings).todos);
   const structure = useQuietThreadProjection(enabled && visible ? ref : null);
   const list = structure === null ? null : selectThreadTodoList(structure.projection);
