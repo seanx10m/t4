@@ -4,7 +4,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,
@@ -15,6 +15,7 @@ import { ChevronDownIcon } from "lucide-react";
 import {
   memo,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -44,6 +45,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { subscribeThreadRenameRequests } from "./threadRenameRequest";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -165,14 +167,21 @@ export const ChatHeader = memo(function ChatHeader({
       !isServerThread ||
       !readEnvironmentScope(activeThreadEnvironmentId, AuthOrchestrationOperateScope)
     )
-      return;
+      return false;
+    if (isRenamingTitle) return true;
     renameCommittedRef.current = false;
     setRenaming({
       environmentId: activeThreadEnvironmentId,
       threadId: activeThreadId,
       title: activeThreadTitle,
     });
+    return true;
   };
+  const onRenameRequest = useEffectEvent(
+    (threadKey: string) => threadKey === scopedThreadKey(activeThreadRef) && startRename(),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for rename requests from the thread.rename shortcut and the command palette
+  useEffect(() => subscribeThreadRenameRequests(onRenameRequest), []);
   const commitRename = (title: string) => {
     setRenaming(null);
     if (!readEnvironmentScope(activeThreadEnvironmentId, AuthOrchestrationOperateScope)) return;

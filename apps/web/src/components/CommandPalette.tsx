@@ -76,6 +76,7 @@ import {
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
+  PencilIcon,
   RotateCcwIcon,
   SettingsIcon,
   ShieldCheckIcon,
@@ -95,6 +96,7 @@ import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
 import { useFeature } from "../state/features";
 import { canReadLatestAloud, readLatestAloud } from "../voice/readLatestCommand";
+import { requestThreadRename } from "./chat/threadRenameRequest";
 import {
   useDeferredValue,
   useEffect,
@@ -1585,6 +1587,24 @@ function OpenCommandPaletteDialog(props: {
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
+      },
+    });
+  }
+
+  if (
+    activeThread &&
+    readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope)
+  ) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:rename-thread",
+      searchTerms: ["rename", "title", "thread", "name"],
+      title: gt("Rename thread"),
+      icon: <PencilIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "thread.rename",
+      run: async () => {
+        requestThreadRename(threadRef);
       },
     });
   }

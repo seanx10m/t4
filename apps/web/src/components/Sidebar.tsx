@@ -2966,6 +2966,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         navigateToThread(scopeThreadRef(targetThread.environmentId, targetThread.id));
         return true;
       };
+      if (command === "thread.rename") {
+        const focusedRow =
+          event.target instanceof HTMLElement
+            ? event.target.getAttribute("data-sidebar-row")
+            : null;
+        const focusedThread = focusedRow === null ? undefined : threadByKey.get(focusedRow);
+        if (!focusedThread) return;
+        event.preventDefault();
+        event.stopPropagation();
+        startThreadRename(
+          scopeThreadRef(focusedThread.environmentId, focusedThread.id),
+          focusedThread.title,
+        );
+        return;
+      }
       const traversalDirection = threadTraversalDirectionFromCommand(command);
       if (traversalDirection !== null) {
         navigateToThreadKey(
@@ -2989,6 +3004,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     orderedThreadKeys,
     routeRowThreadKey,
     routeThreadRef,
+    startThreadRename,
     threadByKey,
   ]);
 
