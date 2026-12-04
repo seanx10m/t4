@@ -4,6 +4,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import * as NodeProcess from "node:process";
 
 const root = NodePath.join(import.meta.dirname, "..");
 const DEFAULT_REPOSITORY = "seanx10m/t4";
@@ -95,9 +96,11 @@ function main(): void {
     .toSorted()
     .map((name) => NodePath.join(outputDir, name));
 
-  console.log(`\nBuilt T4 Code ${version}. Review, then run:\n`);
-  console.log(`git push ${PUBLISH_REMOTE} HEAD:${PUBLISH_BRANCH}\n`);
-  console.log(publishCommand({ repository, version, branch: PUBLISH_BRANCH, files }));
+  NodeProcess.stdout.write(`\nBuilt T4 Code ${version}. Review, then run:\n\n`);
+  NodeProcess.stdout.write(`git push ${PUBLISH_REMOTE} HEAD:${PUBLISH_BRANCH}\n\n`);
+  NodeProcess.stdout.write(
+    `${publishCommand({ repository, version, branch: PUBLISH_BRANCH, files })}\n`,
+  );
 }
 
 if (import.meta.main) main();
