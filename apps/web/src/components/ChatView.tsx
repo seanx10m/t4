@@ -2699,7 +2699,7 @@ export default function ChatView(props: ChatViewProps) {
           revertTurnCountByUserMessageId: deriveRevertTurnCountByUserMessageId({
             timelineEntries,
             checkpoints: turnDiffSummaries,
-            threadStartCheckpointReady,
+            threadStartCheckpointAvailable,
             availableRevertTurnCounts,
           }),
         })
