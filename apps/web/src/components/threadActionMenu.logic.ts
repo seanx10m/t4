@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem, ThreadPriority } from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
 
@@ -12,6 +12,8 @@ export type ThreadActionMenuId =
   | "project-settings"
   | "pin"
   | "unpin"
+  | "priority"
+  | `priority:${ThreadPriority | "none"}`
   | "settle"
   | "unsettle"
   | "auto-settle"
@@ -31,6 +33,18 @@ export type ThreadActionMenuId =
   | "copy-thread-id"
   | "archive"
   | "delete";
+
+export const THREAD_PRIORITIES: ReadonlyArray<ThreadPriority> = [0, 1, 2, 3];
+
+export function threadPriorityLabel(priority: ThreadPriority): string {
+  return `P${priority}`;
+}
+
+export function threadPriorityFromMenuId(
+  id: `priority:${ThreadPriority | "none"}`,
+): ThreadPriority | null {
+  return THREAD_PRIORITIES.find((priority) => id === `priority:${priority}`) ?? null;
+}
 
 export type DraftActionMenuId =
   | "copy"
@@ -104,6 +118,8 @@ export interface ThreadActionMenuState {
     readonly isActive: boolean;
   } | null;
   readonly isPinned: boolean;
+  /** Undefined while the Labs toggle is off, so the menu leaves priority out. */
+  readonly priority?: ThreadPriority | null | undefined;
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
   readonly isSnoozed: boolean;
@@ -165,6 +181,20 @@ export function buildThreadActionMenuItems(
             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
         ]
       : []),
+    ...(state.priority === undefined
+      ? []
+      : [
+          {
+            id: "priority" as const,
+            label: resolve(msg("Priority")),
+            icon: "flag",
+            children: [...THREAD_PRIORITIES, null].map((level) => ({
+              id: `priority:${level ?? "none"}` as const,
+              label: level === null ? resolve(msg("None")) : threadPriorityLabel(level),
+              checked: level === state.priority,
+            })),
+          },
+        ]),
     ...(state.supports.settlement
       ? [
           state.isSettled

@@ -2684,6 +2684,24 @@ const backgroundThreadUpdatesKeepTimestamp = Effect.gen(function* () {
   assert.deepEqual(reordered.updatedAt, createdAt);
   assert.equal(reordered.thread.activeOrderKey, "a");
 
+  for (const [step, priority] of [
+    ["set", 0],
+    ["clear", null],
+  ] as const) {
+    yield* store.apply({
+      id: EventId.make(`event:background-updates:priority-${step}`),
+      type: "thread.priority-set",
+      threadId,
+      occurredAt: DateTime.add(createdAt, { minutes: 52 }),
+      payload: { ...reordered.thread, priority },
+    });
+    yield* readActivity;
+    const shell = yield* store.getThreadShell(threadId);
+    const listed = (yield* store.getShellSnapshot()).threads.find((entry) => entry.id === threadId);
+    assert.equal(shell?.priority ?? null, priority, step);
+    assert.equal(listed?.priority ?? null, priority, step);
+  }
+
   // MCP pins read the stored pin key from the active shell index.
   yield* store.apply({
     id: EventId.make("event:background-updates:pinned"),

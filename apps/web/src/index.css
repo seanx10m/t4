@@ -246,6 +246,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-diff-deletion: var(--diff-deletion);
   --color-diff-addition-foreground: var(--diff-addition-foreground);
   --color-diff-deletion-foreground: var(--diff-deletion-foreground);
+  --color-priority-p0: var(--priority-p0);
+  --color-priority-p1: var(--priority-p1);
+  --color-priority-p2: var(--priority-p2);
+  --color-priority-p3: var(--priority-p3);
   --color-info-foreground: var(--info-foreground);
   --color-info: var(--info);
   --color-guest: var(--guest);
@@ -2331,6 +2335,10 @@ code {
   --diff-deletion: var(--destructive);
   --diff-addition-foreground: light-dark(var(--color-emerald-700), var(--color-emerald-400));
   --diff-deletion-foreground: light-dark(var(--color-red-700), var(--color-red-400));
+  --priority-p0: light-dark(var(--color-red-600), var(--color-red-400));
+  --priority-p1: light-dark(var(--color-orange-600), var(--color-orange-400));
+  --priority-p2: light-dark(var(--color-yellow-600), var(--color-yellow-300));
+  --priority-p3: light-dark(var(--color-blue-600), var(--color-blue-400));
 }
 
 /* Chat width setting. Comfortable keeps the default --chat-content-max-width,
