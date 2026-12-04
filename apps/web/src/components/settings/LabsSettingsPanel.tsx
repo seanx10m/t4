@@ -23,6 +23,7 @@ export function LabsSettingsPanel() {
       <SettingsSection id="beta" title={gt("Beta")}>
         <BoringSidebarRow />
         <ThreadPrioritiesRow />
+        <MarkdownCommentsRow />
         {/* T4: guests arrive through T3 Connect, which this build never has. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : null}
         <LinkedEnvironmentsRow />
@@ -107,6 +108,30 @@ function BoringSidebarMultilineRow() {
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
           aria-label={gt("Two-line folder rows")}
+        />
+      }
+    />
+  );
+}
+
+function MarkdownCommentsRow() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...searchableSetting("markdown-comments")}
+      description={gt(
+        "Select text in a rendered markdown file and add a comment. Comments go to the composer with the file path, source lines, and the text you selected.",
+      )}
+      control={
+        <Switch
+          checked={settings.markdownCommentsEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ markdownCommentsEnabled: Boolean(checked) })
+          }
+          aria-label={gt("Comments on rendered markdown")}
         />
       }
     />
