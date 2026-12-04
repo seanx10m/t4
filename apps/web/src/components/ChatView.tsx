@@ -331,6 +331,7 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+import { todoProgress, useThreadTodoList } from "./chat/useThreadTodoList";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   resolveEffectiveEnvMode,
@@ -3370,6 +3371,9 @@ export default function ChatView(props: ChatViewProps) {
     runShellCommand: runSideChatShellCommandStable,
   };
 
+  const todoList = useThreadTodoList(isServerThread ? activeThreadRef : null);
+  const todoCounts = todoList === null ? null : todoProgress(todoList);
+
   if (!activeThread) {
     return embedded ? null : <NoActiveThreadState />;
   }
@@ -3428,6 +3432,7 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
+    threadPanelProgress: todoCounts === null ? null : `${todoCounts.done}/${todoCounts.total}`,
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),

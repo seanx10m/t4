@@ -573,6 +573,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta tab autocomplete predict next message claude codex ghost text")],
   },
   {
+    id: "thread-todos-beta",
+    title: msg("Thread todos"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("beta todo checklist plan steps progress t3 todos cli details panel")],
+  },
+  {
     id: "simlock-hosts",
     title: msg("Simlock device hosts (alpha)"),
     to: "/settings/labs",

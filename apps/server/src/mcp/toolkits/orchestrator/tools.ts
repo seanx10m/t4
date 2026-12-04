@@ -36,6 +36,8 @@ import {
   OrchestratorMcpThreadWaitResult,
   ThreadMetadataMcpUpdateInput,
   ThreadMetadataMcpUpdateResult,
+  ThreadTodosMcpInput,
+  ThreadTodosMcpResult,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
@@ -50,6 +52,7 @@ import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
+import * as ThreadTodosMcpService from "../../ThreadTodosMcpService.ts";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -70,6 +73,12 @@ const threadMetadataDependencies = [
   McpInvocationContext.McpInvocationContext,
   ThreadManagementService.ThreadManagementService,
   ThreadMetadataMcpService.ThreadMetadataMcpService,
+];
+
+const threadTodosDependencies = [
+  McpInvocationContext.McpInvocationContext,
+  ThreadManagementService.ThreadManagementService,
+  ThreadTodosMcpService.ThreadTodosMcpService,
 ];
 
 const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
@@ -281,6 +290,20 @@ const ThreadUpdateTool = Tool.make("t3_thread_update", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false);
 
+const ThreadTodosTool = Tool.make("t3_thread_todos", {
+  description:
+    "Todo list in thread details. `new`: set `steps` (2-5 words), optional `title`. `step`: set `stepId` to `state` todo, active, or done. `clear`, `show`. Omit `threadId` for this thread.",
+  parameters: ThreadTodosMcpInput,
+  success: ThreadTodosMcpResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: threadTodosDependencies,
+})
+  .annotate(Tool.Title, "Write a T3 thread's todos")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileTodosOff);
+
 const ThreadSendTool = Tool.make("t3_thread_send", {
   description:
     "Send a message to any thread. The target cannot run with broader modes than yours. `mode:'auto'` starts an idle thread, steers a running turn, or queues. `queue`: new turn. `steer`: mid-turn update. `restart`: interrupt and restart. A send to a finished child thread starts a fresh task and returns its `taskId`. In your reply, name it as its `link` verbatim.",
@@ -377,6 +400,7 @@ export const OrchestratorToolkit = Toolkit.make(
   ThreadListTool,
   ThreadReadTool,
   ThreadUpdateTool,
+  ThreadTodosTool,
   ThreadSendTool,
   ThreadWaitTool,
   ThreadInterruptTool,

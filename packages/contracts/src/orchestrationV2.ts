@@ -3826,6 +3826,31 @@ const OrchestrationV2InternalCommand = Schema.Union([
     providerThreadId: ProviderThreadId,
     providerTurnId: ProviderTurnId,
   }),
+  /** `t3 todos`: writes the thread's todo list as the same plan an agent's todo tool writes. */
+  Schema.Struct({
+    type: Schema.Literal("thread.todos.update"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    update: Schema.Union([
+      Schema.Struct({
+        action: Schema.Literal("new"),
+        explanation: Schema.optional(Schema.String),
+        steps: Schema.Array(
+          Schema.Struct({
+            id: OrchestrationV2PlanStep.fields.id,
+            text: OrchestrationV2PlanStep.fields.text,
+            status: OrchestrationV2PlanStep.fields.status,
+          }),
+        ),
+      }),
+      Schema.Struct({
+        action: Schema.Literal("step"),
+        stepId: TrimmedNonEmptyString,
+        status: OrchestrationV2PlanStep.fields.status,
+      }),
+      Schema.Struct({ action: Schema.Literal("clear") }),
+    ]),
+  }),
   Schema.Struct({
     type: Schema.Literal("thread.background-work.settle"),
     commandId: CommandId,

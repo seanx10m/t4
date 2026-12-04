@@ -27,6 +27,7 @@ export function LabsSettingsPanel() {
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : null}
         <LinkedEnvironmentsRow />
         <PromptSuggestionsRow />
+        <ThreadTodosRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
         <MultiWindowRow />
@@ -258,6 +259,31 @@ function PromptSuggestionsRow() {
             updateSettings({ promptSuggestionsEnabled: Boolean(checked) })
           }
           aria-label={gt("Suggest next prompt")}
+        />
+      }
+    />
+  );
+}
+
+function ThreadTodosRow() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("thread-todos-beta")}
+      settingKeys={["threadTodosEnabled"]}
+      description={gt(
+        "Show the thread's todo list in thread details, with its progress on the details button. Agents and scripts write their own with t3 todos.",
+      )}
+      control={
+        <ScopedSwitch
+          settingKeys={["threadTodosEnabled"]}
+          checked={settings.threadTodosEnabled}
+          onCheckedChange={(checked) => updateSettings({ threadTodosEnabled: Boolean(checked) })}
+          aria-label={gt("Thread todos")}
         />
       }
     />

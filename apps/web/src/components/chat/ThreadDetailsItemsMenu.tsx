@@ -4,6 +4,7 @@ import {
   updateClientSettings,
   useClientSettings,
 } from "../../hooks/useSettings";
+import { useServerConfigs } from "../../state/entities";
 import { MenuCheckboxItem, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator } from "../ui/menu";
 import {
   isDefaultThreadDetailsVisibility,
@@ -17,13 +18,17 @@ import {
 export function ThreadDetailsItemsMenuItems() {
   const visibility = useClientSettings(resolveThreadDetailsVisibility);
   const m = useMessages();
+  // Todos is a Labs beta; offer its item only where some environment turned it on.
+  const todosOffered = [...useServerConfigs().values()].some(
+    (config) => config?.settings?.threadTodosEnabled === true,
+  );
   return (
     <>
       <MenuGroup>
         <MenuGroupLabel>
           <T>Show in thread details</T>
         </MenuGroupLabel>
-        {THREAD_DETAILS_ITEMS.map((item) => (
+        {THREAD_DETAILS_ITEMS.filter((item) => item.id !== "todos" || todosOffered).map((item) => (
           <MenuCheckboxItem
             key={item.id}
             checked={visibility[item.id]}
