@@ -480,6 +480,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
       readonly providerSessionId: ProviderSessionId;
       readonly initialProviderItemIdentityVersion?: 2;
     }) => Effect.Effect<void>;
+    readonly shouldReopenWhenIdle?: Effect.Effect<boolean>;
     readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
     readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
     readonly backgroundTasksEndWithProcess?: boolean;
@@ -593,6 +594,9 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           ...(options.backgroundTasksEndWithProcess === false
             ? {}
             : { backgroundTasksEndWithProcess: true as const }),
+          ...(options.shouldReopenWhenIdle === undefined
+            ? {}
+            : { shouldReopenWhenIdle: options.shouldReopenWhenIdle }),
           ...(options.hasPendingBackgroundWork === undefined
             ? {}
             : { hasPendingBackgroundWork: options.hasPendingBackgroundWork }),
@@ -668,6 +672,7 @@ function layerTest(input: {
     readonly armed: Ref.Ref<boolean>;
     readonly paused: Deferred.Deferred<void>;
   };
+  readonly shouldReopenWhenIdle?: Effect.Effect<boolean>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
   readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
   readonly backgroundTasksEndWithProcess?: boolean;
@@ -712,6 +717,9 @@ function layerTest(input: {
         : { extensionStatuses: input.extensionStatuses }),
       ...(input.mcpConfigs === undefined ? {} : { mcpConfigs: input.mcpConfigs }),
       ...(input.beforeOpen === undefined ? {} : { beforeOpen: input.beforeOpen }),
+      ...(input.shouldReopenWhenIdle === undefined
+        ? {}
+        : { shouldReopenWhenIdle: input.shouldReopenWhenIdle }),
       ...(input.hasPendingBackgroundWork === undefined
         ? {}
         : { hasPendingBackgroundWork: input.hasPendingBackgroundWork }),
@@ -5603,6 +5611,48 @@ it.effect(
         ),
       );
     }),
+);
+
+it.effect("reopens a stale shared session once its background work finishes", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const stale = yield* Ref.make(false);
+    const backgroundWork = yield* Ref.make(true);
+    yield* Effect.gen(function* () {
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadId = ThreadId.make("thread-codex-account-switch");
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      yield* eventSink.write({
+        events: [
+          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+        ],
+      });
+      const open = manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+      const original = yield* open;
+      yield* Ref.set(stale, true);
+      assert.strictEqual(yield* open, original);
+      assert.equal((yield* Ref.get(state)).closeCount, 0);
+
+      yield* Ref.set(backgroundWork, false);
+      assert.notStrictEqual(yield* open, original);
+      assert.equal((yield* Ref.get(state)).openCount, 2);
+      assert.equal((yield* Ref.get(state)).closeCount, 1);
+    }).pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          idleTimeoutMs: 1000,
+          shouldReopenWhenIdle: Ref.get(stale),
+          hasPendingBackgroundWork: Ref.get(backgroundWork),
+        }),
+      ),
+    );
+  }),
 );
 
 it.effect.each(["missing", "file"] as const)(
