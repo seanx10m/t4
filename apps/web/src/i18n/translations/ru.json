@@ -12285,5 +12285,11 @@
   "27d76249d09eb69f": "Гид по ревью готов",
   "faa3bb26abb39c93": "Не удалось создать гид по ревью",
   "b7df38b7d8792d78": "Открыть гид",
-  "9e91e9a77b664e4e": "Не удалось запустить гид по ревью"
+  "9e91e9a77b664e4e": "Не удалось запустить гид по ревью",
+  "d75a4605696c3c8b": "Comment",
+  "549cfd486d78f4b2": "Add a comment for the agent",
+  "0c5c803675d9c76a": "Add to composer",
+  "91563f86b213046f": "Select text in a rendered markdown file and add a comment. Comments go to the composer with the file path, source lines, and the text you selected.",
+  "e60f670ebd67f9f6": "Comments on rendered markdown",
+  "904068f142b2d56a": "beta labs markdown preview select text comment review note composer"
 }
