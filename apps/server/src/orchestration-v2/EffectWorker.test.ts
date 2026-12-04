@@ -210,6 +210,7 @@ it.effect.each([
           cause: unresponsive ? "Timed out." : "Provider turn is not active.",
         }),
       threads: {
+        getThreadRecords: () => Effect.succeed({ turnItems: [], messages: [] } as never),
         dispatch: (command) =>
           Ref.update(events, (current) => [...current, command.type]).pipe(
             Effect.as({ sequence: 1, storedEvents: [] }),

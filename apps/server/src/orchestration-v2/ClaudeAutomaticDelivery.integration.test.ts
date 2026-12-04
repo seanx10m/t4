@@ -6,6 +6,7 @@ import {
   ClaudeSettings,
   CommandId,
   EventId,
+  STOP_AND_SEND_REASON,
   MessageId,
   NodeId,
   ProjectId,
@@ -1039,6 +1040,7 @@ it.effect.each([
   "the Claude process exits",
   "the server restarts",
   "Claude cancels it and the user stops",
+  "Claude cancels it and the user chooses Stop and send",
 ] as const)("handles an unread steer when %s", (outcome) =>
   Effect.gen(function* () {
     const cwd = yield* checkpointWorkspace("claude-unread-steer");
@@ -1287,6 +1289,27 @@ it.effect.each([
           [MessageId.make("before"), true],
           [MessageId.make("after"), true],
         ]);
+        return;
+      }
+
+      if (outcome === "Claude cancels it and the user chooses Stop and send") {
+        yield* cancel(offers[1]!);
+        yield* orchestrator.dispatch({
+          type: "run.interrupt",
+          commandId: CommandId.make("stop-and-send"),
+          threadId,
+          runId: parent.id,
+          holdQueue: true,
+          reason: STOP_AND_SEND_REASON,
+        });
+        yield* worker.drain();
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        // The steer runs on its own turn, with no "not confirmed" notice, ahead of the held queue.
+        const steerRun = after.runs.find((run) => run.userMessageId === steerId);
+        assert.isDefined(steerRun);
+        assert.notEqual(steerRun?.id, parent.id);
+        assert.notEqual(steerRun?.status, "queued");
+        assert.isFalse(after.turnItems.some((item) => item.type === "system_notice"));
         return;
       }
 

@@ -266,6 +266,29 @@ describe("thread undo shortcut", () => {
   });
 });
 
+describe("escape shortcut", () => {
+  const resolveEscape = (context: Record<string, boolean>) =>
+    resolveShortcutCommand(event({ key: "Escape" }), DEFAULT_RESOLVED_KEYBINDINGS, {
+      platform: "MacIntel",
+      context: { composerFocus: true, composerClaimsEscape: false, ...context },
+    });
+
+  it("stops a running turn only from the composer, and leaves Escape to open menus", () => {
+    assert.equal(resolveEscape({ turnRunning: true }), "thread.stop");
+    assert.isNull(resolveEscape({ turnRunning: true, composerFocus: false }));
+    assert.isNull(resolveEscape({ turnRunning: true, composerClaimsEscape: true }));
+    assert.isNull(resolveEscape({ turnRunning: true, modelPickerOpen: true }));
+  });
+
+  it("offers the rewind picker only from an empty composer with nothing running", () => {
+    assert.equal(resolveEscape({ turnRunning: false, composerEmpty: true }), "thread.rewind");
+    assert.isNull(resolveEscape({ turnRunning: false, composerEmpty: false }));
+    assert.isNull(
+      resolveEscape({ turnRunning: false, composerEmpty: true, composerClaimsEscape: true }),
+    );
+  });
+});
+
 describe("split/new/close terminal shortcuts", () => {
   it("supports when expressions", () => {
     const keybindings = compile([

@@ -72,6 +72,7 @@ import {
   FolderIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
+  HistoryIcon,
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
@@ -88,6 +89,7 @@ import {
   UserPlusIcon,
   Volume2Icon,
 } from "lucide-react";
+import { openRewindPicker } from "./chat/rewindPickerStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
@@ -1455,6 +1457,20 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "preview.find",
       run: async () => {
         dispatchPreviewAction("find");
+      },
+    });
+  }
+
+  if (activeThreadKey !== null) {
+    actionItems.push({
+      kind: "action",
+      value: "rewind-current-thread",
+      title: gt("Rewind to an earlier message"),
+      searchTerms: ["rewind", "revert", "undo", "edit from here", "checkpoint"],
+      icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "thread.rewind",
+      run: async () => {
+        openRewindPicker(activeThreadKey);
       },
     });
   }

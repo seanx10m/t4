@@ -83,6 +83,15 @@ Press `Option+Up` on macOS or `Alt+Up` on Windows and Linux with the cursor at t
 start of the composer to edit the most recently queued message. Change
 `thread.editQueuedMessage` to use another shortcut.
 
+A steer is read between the agent's steps, so a long-running command can hold it back.
+The message shows **Steer · waiting to be read** until the agent reads it.
+Select **Stop and send** on the message to stop the turn and send the steer next.
+A plain stop drops a steer the agent had not read and notes that in the thread.
+On web and desktop, `Esc` in the composer stops the turn; it leaves open menus, suggestions, and
+dictation alone and closes them first. With an empty composer, press `Esc` twice quickly
+to open the rewind picker and choose an earlier message to rewind to, the same as **Edit from here**.
+It is also in the command palette as **Rewind to an earlier message**.
+
 Mobile has the same choice under **Settings → Chat**. While a turn is
 running the send button shows which action it will take. Long-press it to use the
 other action for a single message. From a hardware keyboard, `Cmd+Return`

@@ -132,6 +132,17 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+shift+s", command: "thread.settle", when: "!terminalFocus" },
   { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus" },
   { key: "mod+z", command: "thread.undo", when: "!terminalFocus && !editableFocus" },
+  // Escape in the composer stops a running turn; on an empty composer, two presses open the rewind picker.
+  {
+    key: "escape",
+    command: "thread.stop",
+    when: "composerFocus && turnRunning && !composerClaimsEscape && !modelPickerOpen",
+  },
+  {
+    key: "escape",
+    command: "thread.rewind",
+    when: "composerFocus && !turnRunning && composerEmpty && !composerClaimsEscape && !modelPickerOpen",
+  },
   ...THREAD_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
     key: `mod+${index + 1}`,
     command,

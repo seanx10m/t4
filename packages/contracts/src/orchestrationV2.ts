@@ -3124,6 +3124,9 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
 ]);
 export type OrchestrationV2DomainEventJson = typeof OrchestrationV2DomainEventJson.Type;
 
+/** The reason a client sends with Stop when it wants the unread steer that prompted it sent next. */
+export const STOP_AND_SEND_REASON = "Stopped to send your steer";
+
 export const OrchestrationV2Command = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("thread.stop"),

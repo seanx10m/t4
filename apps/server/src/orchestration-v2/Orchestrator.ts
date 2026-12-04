@@ -76,6 +76,7 @@ import {
   type ProviderSessionId,
   RunId,
   RuntimeMode,
+  STOP_AND_SEND_REASON,
   ThreadLinkedPullRequest,
   ThreadId,
   TurnItemId,
@@ -3450,6 +3451,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
   });
 
+  const wasStopAndSend = Effect.fn("Orchestrator.wasStopAndSend")(function* (
+    threadId: ThreadId,
+    runId: RunId,
+  ) {
+    const { turnItems } = yield* projectionStore.getThreadRecords(threadId, ["turnItems"], {
+      turnItemTypes: ["run_interrupt_request"],
+      turnItemRunIds: [runId],
+    });
+    return turnItems.some(
+      (item) => item.type === "run_interrupt_request" && item.message === STOP_AND_SEND_REASON,
+    );
+  });
+
   // A steer still pending after its run ended was never read: the provider marks one it read
   // completed, and one Stop dropped cancelled. It runs next, in its place among waiting messages.
   const requeueUnreadSteers = Effect.fn("Orchestrator.requeueUnreadSteers")(function* (
@@ -3482,6 +3496,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (run === undefined || message === undefined || isActiveRun(run)) continue;
       // Stop drops a steer it reached; say so, as the adapter does for steers it still held.
       if (yield* projectionStore.hasRunInterruptRequest(threadId, run.id)) {
+        // Stop and send asked for this steer to run next; the effect worker sends it after the stop.
+        if (yield* wasStopAndSend(threadId, run.id)) continue;
         const now = yield* DateTime.now;
         yield* writeSystemEvents([
           {
