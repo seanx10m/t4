@@ -56,6 +56,9 @@ import {
 import { PullRequestMergeMethod } from "./pullRequest.ts";
 import {
   CloudSpeechModelId,
+  ReadAloudEndpointUrl,
+  ReadAloudEngine,
+  ReadAloudVoiceId,
   SpeechAcceleration,
   SpeechCorrectionCue,
   SpeechCustomWords,
@@ -1426,6 +1429,12 @@ export const ServerSettings = Schema.Struct({
   speechModelId: Schema.String.pipe(
     Schema.withDecodingDefault(Effect.succeed("handy-computer/parakeet-unified-en-0.6b-gguf")),
   ),
+  // t4 fork: null follows this browser's legacy choice, then the system voice.
+  readAloudEngine: Schema.NullOr(ReadAloudEngine).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  readAloudEndpointUrl: ReadAloudEndpointUrl.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  readAloudVoice: ReadAloudVoiceId.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   speechAcceleration: SpeechAcceleration.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),
   speechModelUnloadTimeout: SpeechModelUnloadTimeout.pipe(
     Schema.withDecodingDefault(Effect.succeed("min_15")),
@@ -1896,6 +1905,9 @@ export const ServerSettingsPatch = Schema.Struct({
     }),
   ),
   speechModelId: Schema.optionalKey(Schema.String),
+  readAloudEngine: Schema.optionalKey(Schema.NullOr(ReadAloudEngine)),
+  readAloudEndpointUrl: Schema.optionalKey(ReadAloudEndpointUrl),
+  readAloudVoice: Schema.optionalKey(ReadAloudVoiceId),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),

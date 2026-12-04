@@ -555,3 +555,27 @@ describe("server model preferences", () => {
     expect(decodeServerSettingsPatch(input)).toEqual(input);
   });
 });
+
+describe("read-aloud settings", () => {
+  it("leave the engine unset until someone picks one", () => {
+    expect(DEFAULT_SERVER_SETTINGS).toMatchObject({
+      readAloudEngine: null,
+      readAloudEndpointUrl: "",
+      readAloudVoice: "",
+    });
+    expect(decodeServerSettings({ readAloudEngine: "custom" })).toMatchObject({
+      readAloudEngine: "custom",
+    });
+  });
+
+  it("accept only an http or https endpoint address", () => {
+    for (const good of ["http://100.86.228.89:8765", ""]) {
+      expect(decodeServerSettingsPatch({ readAloudEndpointUrl: good })).toEqual({
+        readAloudEndpointUrl: good,
+      });
+    }
+    for (const bad of ["ftp://host", "host:8765", "http://user:pw@host"]) {
+      expect(() => decodeServerSettingsPatch({ readAloudEndpointUrl: bad })).toThrow();
+    }
+  });
+});

@@ -10,6 +10,9 @@ import {
   type CloudSpeechKeys,
   type CloudSpeechProvider,
   EnvironmentSpeechTranscriptionResult,
+  ReadAloudEndpointError,
+  ReadAloudVoices,
+  defaultReadAloudVoiceId,
   type SpeechTranscriptionOptions,
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
@@ -124,6 +127,18 @@ export class CloudSpeech extends Context.Service<
     ) => Effect.Effect<
       { readonly audioBase64: string; readonly mimeType: string },
       CloudSpeechError | ServerSettingsError
+    >;
+    /** t4 fork: voices offered by the OpenAI-compatible server saved as the read-aloud endpoint. */
+    readonly endpointVoices: Effect.Effect<
+      ReadAloudVoices["voices"],
+      ReadAloudEndpointError | ServerSettingsError
+    >;
+    /** t4 fork: read-aloud audio from that endpoint, in the saved voice. */
+    readonly synthesizeEndpoint: (
+      text: string,
+    ) => Effect.Effect<
+      { readonly audioBase64: string; readonly mimeType: string },
+      ReadAloudEndpointError | ServerSettingsError
     >;
   }
 >()("t3/speech/CloudSpeech") {}
@@ -294,6 +309,73 @@ export const layer = Layer.effect(
       const audio = yield* response.arrayBuffer.pipe(Effect.mapError(unavailable));
       return { audioBase64: Buffer.from(audio).toString("base64"), mimeType: "audio/mpeg" };
     });
-    return CloudSpeech.of({ configured, models, setKey, transcribe, synthesize });
+    const endpointBase = Effect.gen(function* () {
+      const { readAloudEndpointUrl } = yield* settings.getSettings;
+      if (readAloudEndpointUrl === "")
+        return yield* new ReadAloudEndpointError({ reason: "not-configured" });
+      return readAloudEndpointUrl.replace(/\/+$/, "");
+    });
+    const endpointVoicesAt = Effect.fn("CloudSpeech.endpointVoices")(function* (base: string) {
+      const unreachable = () => new ReadAloudEndpointError({ reason: "unreachable" });
+      const response = yield* execute(HttpClientRequest.get(`${base}/v1/voices`)).pipe(
+        Effect.mapError(unreachable),
+      );
+      if (response.status < 200 || response.status >= 300)
+        return yield* new ReadAloudEndpointError({ reason: "rejected" });
+      const { voices } = yield* HttpClientResponse.schemaBodyJson(ReadAloudVoices)(response).pipe(
+        Effect.mapError(() => new ReadAloudEndpointError({ reason: "rejected" })),
+      );
+      return voices;
+    });
+    const endpointVoices = endpointBase.pipe(
+      Effect.flatMap(endpointVoicesAt),
+      Effect.timeoutOrElse({
+        duration: "15 seconds",
+        orElse: () => Effect.fail(new ReadAloudEndpointError({ reason: "unreachable" })),
+      }),
+    );
+    const synthesizeEndpoint = Effect.fn("CloudSpeech.synthesizeEndpoint")(
+      function* (text: string) {
+        const base = yield* endpointBase;
+        const saved = (yield* settings.getSettings).readAloudVoice;
+        const voice = saved !== "" ? saved : defaultReadAloudVoiceId(yield* endpointVoicesAt(base));
+        if (voice === undefined)
+          return yield* new ReadAloudEndpointError({ reason: "voice-unavailable" });
+        const response = yield* execute(
+          HttpClientRequest.post(`${base}/v1/audio/speech`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({ input: text, voice, response_format: "wav" }),
+          ),
+        ).pipe(Effect.mapError(() => new ReadAloudEndpointError({ reason: "unreachable" })));
+        if (response.status < 200 || response.status >= 300)
+          return yield* new ReadAloudEndpointError({
+            reason:
+              response.status === 404 || response.status === 422 ? "voice-unavailable" : "rejected",
+          });
+        const audio = yield* response.arrayBuffer.pipe(
+          Effect.mapError(() => new ReadAloudEndpointError({ reason: "unreachable" })),
+        );
+        return {
+          audioBase64: Buffer.from(audio).toString("base64"),
+          mimeType: response.headers["content-type"]?.split(";")[0]?.trim() || "audio/wav",
+        };
+      },
+      // Rendering runs near real time, so a chunk can take a while.
+      (effect) =>
+        effect.pipe(
+          Effect.timeoutOrElse({
+            duration: "2 minutes",
+            orElse: () => Effect.fail(new ReadAloudEndpointError({ reason: "unreachable" })),
+          }),
+        ),
+    );
+    return CloudSpeech.of({
+      configured,
+      models,
+      setKey,
+      transcribe,
+      synthesize,
+      endpointVoices,
+      synthesizeEndpoint,
+    });
   }),
 );

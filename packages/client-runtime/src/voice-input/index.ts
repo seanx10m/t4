@@ -21,6 +21,8 @@ export {
   setCloudSpeechKey,
   transcribeCloudPcm,
   synthesizeCloudSpeech,
+  getReadAloudVoices,
+  synthesizeReadAloudEndpoint,
   getEnvironmentSpeechStatus,
   getEnvironmentSpeechStreamUrl,
   getSpeechModelDownloadOutcome,

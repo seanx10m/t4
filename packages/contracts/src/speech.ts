@@ -285,6 +285,62 @@ export const CloudSpeechSynthesisResult = Schema.Struct({
   mimeType: Schema.String,
 });
 
+/** t4 fork: the engines read-aloud can speak through. Saved on the environment so every client agrees. */
+export const ReadAloudEngine = Schema.Literals(["system", "openai", "custom"]);
+export type ReadAloudEngine = typeof ReadAloudEngine.Type;
+
+const isHttpUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.username === "";
+  } catch {
+    return false;
+  }
+};
+/** Base URL of an OpenAI-compatible speech server; empty until one is set. */
+export const ReadAloudEndpointUrl = Schema.String.check(
+  Schema.isMaxLength(2048),
+  Schema.makeFilter((value) =>
+    value === "" || isHttpUrl(value) ? true : "Enter an http:// or https:// address.",
+  ),
+);
+export const ReadAloudVoiceId = Schema.String.check(Schema.isMaxLength(200));
+
+export const ReadAloudVoice = Schema.Struct({
+  id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  ready: Schema.Boolean,
+});
+export type ReadAloudVoice = typeof ReadAloudVoice.Type;
+export const ReadAloudVoices = Schema.Struct({ voices: Schema.Array(ReadAloudVoice) });
+export type ReadAloudVoices = typeof ReadAloudVoices.Type;
+
+/** Prefers `sean`, else the first ready voice, else the first voice. */
+export function defaultReadAloudVoiceId(voices: ReadAloudVoices["voices"]): string | undefined {
+  const ready = voices.filter((voice) => voice.ready);
+  return (ready.find((voice) => voice.id === "sean") ?? ready[0] ?? voices[0])?.id;
+}
+
+export class ReadAloudEndpointError extends Schema.TaggedError<ReadAloudEndpointError>()(
+  "ReadAloudEndpointError",
+  {
+    reason: Schema.Literals(["not-configured", "unreachable", "rejected", "voice-unavailable"]),
+  },
+  { httpApiStatus: 422 },
+) {
+  override get message() {
+    switch (this.reason) {
+      case "not-configured":
+        return "Set the custom endpoint address in Settings → Voice.";
+      case "unreachable":
+        return "Couldn’t reach the custom speech endpoint. Check its address in Settings → Voice.";
+      case "rejected":
+        return "The custom speech endpoint refused the request. Check its address in Settings → Voice.";
+      case "voice-unavailable":
+        return "The custom speech endpoint has no voice to use. Choose one in Settings → Voice.";
+    }
+  }
+}
+
 export const EnvironmentSpeechAccelerationRequest = Schema.Struct({
   acceleration: SpeechAcceleration,
 });

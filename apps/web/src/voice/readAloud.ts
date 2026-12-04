@@ -1,5 +1,5 @@
+import type { ReadAloudEngine } from "@t3tools/contracts";
 import { msg } from "gt-react";
-import { useSyncExternalStore } from "react";
 
 /** t4 fork: read assistant messages aloud through one of a few swappable speech engines. */
 
@@ -75,7 +75,8 @@ export interface SpeechBackend {
   cancel(): void;
 }
 
-export type ReadAloudEngineId = "system" | "openai" | "local";
+/** `local` is listed but not yet pickable, so the server never stores it. */
+export type ReadAloudEngineId = ReadAloudEngine | "local";
 
 export const READ_ALOUD_ENGINES: ReadonlyArray<{
   id: ReadAloudEngineId;
@@ -94,6 +95,13 @@ export const READ_ALOUD_ENGINES: ReadonlyArray<{
     label: "OpenAI",
     description: msg(
       "Uses the OpenAI key saved under Voice transcription. Message text is sent to OpenAI.",
+    ),
+  },
+  {
+    id: "custom",
+    label: msg("Custom endpoint"),
+    description: msg(
+      "Any OpenAI-compatible speech server. Message text is sent to the address you set.",
     ),
   },
   {
@@ -233,38 +241,18 @@ export function createReadAloud(resolve: () => SpeechBackend | null) {
 
 export type ReadAloud = ReturnType<typeof createReadAloud>;
 
-const ENGINE_STORAGE_KEY = "t4.readAloud.engine";
-const engineListeners = new Set<() => void>();
+/** Before the engine moved to environment settings, each browser kept its own choice. */
+const LEGACY_ENGINE_STORAGE_KEY = "t4.readAloud.engine";
 
-export function getReadAloudEngine(): ReadAloudEngineId {
+/** The environment's saved engine; without one, this browser's old choice; else the system voice. */
+export function resolveReadAloudEngine(saved: ReadAloudEngine | null): ReadAloudEngineId {
+  if (saved !== null) return saved;
   try {
-    const stored = localStorage.getItem(ENGINE_STORAGE_KEY);
+    const stored = localStorage.getItem(LEGACY_ENGINE_STORAGE_KEY);
     const entry = READ_ALOUD_ENGINES.find((engine) => engine.id === stored);
     if (entry && !entry.planned) return entry.id;
   } catch {
     // Storage can be blocked; the default engine still works.
   }
   return "system";
-}
-
-export function setReadAloudEngine(engine: ReadAloudEngineId): void {
-  try {
-    localStorage.setItem(ENGINE_STORAGE_KEY, engine);
-  } catch {
-    // Without storage the choice lasts until reload at most.
-  }
-  for (const listener of engineListeners) listener();
-}
-
-export function useReadAloudEngine(): ReadAloudEngineId {
-  return useSyncExternalStore(
-    (listener) => {
-      engineListeners.add(listener);
-      return () => {
-        engineListeners.delete(listener);
-      };
-    },
-    getReadAloudEngine,
-    () => "system" as const,
-  );
 }

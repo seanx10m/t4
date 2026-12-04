@@ -7,6 +7,7 @@ import {
   createSystemBackend,
   plainTextForSpeech,
   resolveBackend,
+  resolveReadAloudEngine,
   type SpeechBackend,
 } from "./readAloud";
 
@@ -78,6 +79,12 @@ describe("engine selection", () => {
     expect(resolveBackend("local", { local: () => backend })).toBeNull();
     expect(resolveBackend("system", { system: () => backend })).toBe(backend);
     expect(resolveBackend("openai", {})).toBeNull();
+    expect(resolveBackend("custom", { custom: () => backend })).toBe(backend);
+  });
+
+  it("follows the environment's saved engine, else the system voice", () => {
+    expect(resolveReadAloudEngine("custom")).toBe("custom");
+    expect(resolveReadAloudEngine(null)).toBe("system");
   });
 });
 
@@ -123,6 +130,31 @@ describe("createCloudBackend", () => {
     backend.cancel();
     expect(stops).toEqual(["stop"]);
     expect(ended).toBe(false);
+  });
+
+  it("renders one chunk at a time and never starts the next after cancel", async () => {
+    const requested: string[] = [];
+    const first = deferred<typeof audio>();
+    const playing = deferred<void>();
+    const backend = createCloudBackend({
+      maxChars: 12,
+      synthesize: (text) => {
+        requested.push(text);
+        return requested.length === 1 ? first.promise : Promise.resolve(audio);
+      },
+      play: () => {
+        playing.resolve();
+        return { done: new Promise<void>(() => {}), stop() {} };
+      },
+      onFailure() {},
+    });
+    backend.speak("First one. Second one. Third one.", { onEnd() {}, onError() {} });
+    first.resolve(audio);
+    await playing.promise;
+    // The next chunk renders while the first plays, but no further.
+    expect(requested).toEqual(["First one.", "Second one."]);
+    backend.cancel();
+    expect(requested).toHaveLength(2);
   });
 
   it("reports a failed request once", async () => {
