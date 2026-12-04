@@ -11,6 +11,13 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 const { logInfo, logWarning } = makeComponentLogger("desktop-cli-shim");
 
 export const MARKER = "Written by T4 Code: runs the desktop app's bundled t3 CLI.";
+// Launchers in this install's home written before the T4 rename; still ours to rewrite.
+const LEGACY_MARKERS = ["Written by T3 Code: runs the desktop app's bundled t3 CLI."];
+
+// A launcher pointing at a macOS temp folder or App Translocation breaks once that copy goes away.
+const TEMPORARY_LOCATION = /^(?:\/private)?\/(?:tmp|var\/folders)\/|\/AppTranslocation\//;
+
+const isTemporaryLocation = (path: string) => TEMPORARY_LOCATION.test(path);
 
 const SERVER_ENTRY = "apps/server/dist/bin.mjs";
 
@@ -123,7 +130,9 @@ export const launcherPath = (environment: DesktopEnvironment.DesktopEnvironment[
     environment.platform === "win32" ? "t3.cmd" : "t3",
   );
 
-export const install = Effect.gen(function* () {
+export const install = Effect.fn("desktop.cliShim.install")(function* (
+  executable: string = process.execPath,
+) {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   if (!environment.isPackaged) return Option.none<string>();
   const fs = yield* FileSystem.FileSystem;
@@ -132,20 +141,27 @@ export const install = Effect.gen(function* () {
   const shimPath = launcherPath(environment);
   const entry = path.join(environment.serverRoot, SERVER_ENTRY);
   const target: CliShimTarget = windows
-    ? { kind: "windows", executable: process.execPath, entry }
+    ? { kind: "windows", executable, entry }
     : Option.match(environment.appImagePath, {
         onSome: (appImage) => ({
           kind: "appimage" as const,
           appImage,
-          executableName: path.basename(process.execPath),
+          executableName: path.basename(executable),
         }),
-        onNone: () => ({ kind: "direct" as const, executable: process.execPath, entry }),
+        onNone: () => ({ kind: "direct" as const, executable, entry }),
       });
+  if (environment.platform === "darwin" && isTemporaryLocation(executable)) {
+    yield* logInfo("not pointing the t3 launcher at a temporary app copy", { executable });
+    return Option.none<string>();
+  }
   const content = renderCliShim({ target, shimPath, t3Home: environment.baseDir });
 
   return yield* Effect.gen(function* () {
     const existing = yield* fs.readFileString(shimPath).pipe(Effect.option);
-    if (Option.isSome(existing) && !existing.value.includes(MARKER)) {
+    if (
+      Option.isSome(existing) &&
+      ![MARKER, ...LEGACY_MARKERS].some((marker) => existing.value.includes(marker))
+    ) {
       yield* logWarning("leaving a t3 launcher the app did not write", { shimPath });
       return Option.none<string>();
     }
@@ -164,6 +180,5 @@ export const install = Effect.gen(function* () {
         Effect.as(Option.none<string>()),
       ),
     ),
-    Effect.withSpan("desktop.cliShim.install"),
   );
 });
