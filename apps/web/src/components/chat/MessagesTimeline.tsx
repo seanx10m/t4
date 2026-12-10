@@ -75,6 +75,7 @@ import {
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
 import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
@@ -232,6 +233,8 @@ interface MessagesTimelineProps {
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
+  /** Adds a note on selected response text to the composer; absent hides Comment. */
+  onCommentOnAssistantText?: (comment: ReviewCommentContext) => void;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
@@ -355,6 +358,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   citationRequest = null,
   citationHistory = CITED_HISTORY_LOADING,
   onCiteAssistantText,
+  onCommentOnAssistantText,
   onReplyToResponse,
   isWorking,
   syncing = false,
@@ -764,6 +768,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     revealedMessageId,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
+  const getResponseText = useStableCallback((messageId: MessageId) => {
+    for (const row of rows) {
+      if (row.kind === "message" && row.message.id === messageId) return row.message.text;
+      if (row.kind === "sent-message" && row.id === messageId) return row.text;
+    }
+    return null;
+  });
   const matchedApprovalRequestIds = new Set<string>();
   for (const row of pendingApprovalRequestIds.size > 0 ? rows : []) {
     const entries =
@@ -1453,6 +1464,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 viewport={timelineViewportElement}
                 threadRef={citationThreadRef}
                 onCite={onCiteAssistantText}
+                {...(onCommentOnAssistantText
+                  ? { onComment: onCommentOnAssistantText, getResponseText }
+                  : {})}
               />
             ) : null}
             <LegendList<MessagesTimelineRow>

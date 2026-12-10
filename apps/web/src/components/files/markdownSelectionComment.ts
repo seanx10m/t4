@@ -1,3 +1,5 @@
+import { RESPONSE_COMMENT_SECTION_ID } from "@t3tools/shared/composerContextReferences";
+
 import { buildFileReviewComment, type ReviewCommentContext } from "~/reviewCommentContext";
 
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
@@ -49,6 +51,15 @@ export function anchorSelectionToSource(
   return { startLine: lineAt(offsets[first]!), endLine: lineAt(offsets[last]!) };
 }
 
+/** The agent reads the selection as a blockquote, then the note. */
+function quoteWithNote(selectedText: string, note: string): string {
+  const quote = selectedText
+    .split("\n")
+    .map((line) => `> ${line}`.trimEnd())
+    .join("\n");
+  return `${quote}\n\n${note.trim()}`;
+}
+
 /** A composer review comment for text selected in rendered markdown; the agent sees the quote and the note. */
 export function buildMarkdownSelectionComment(input: {
   id: string;
@@ -58,11 +69,7 @@ export function buildMarkdownSelectionComment(input: {
   note: string;
 }): ReviewCommentContext {
   const selectedText = input.selectedText.trim();
-  const quote = selectedText
-    .split("\n")
-    .map((line) => `> ${line}`.trimEnd())
-    .join("\n");
-  const text = `${quote}\n\n${input.note.trim()}`;
+  const text = quoteWithNote(selectedText, input.note);
   const anchor = anchorSelectionToSource(input.contents, selectedText);
   if (anchor === null) {
     return {
@@ -86,4 +93,43 @@ export function buildMarkdownSelectionComment(input: {
     text,
     contents: input.contents,
   });
+}
+
+const RESPONSE_REFERENCE_LENGTH = 40;
+
+/** A short quote of the selection that names where in a response a comment sits. */
+export function responseCommentReference(selectedText: string): string {
+  const flat = Array.from(selectedText.replace(/\s+/g, " ").trim());
+  const excerpt =
+    flat.length > RESPONSE_REFERENCE_LENGTH
+      ? `${flat.slice(0, RESPONSE_REFERENCE_LENGTH).join("").trimEnd()}\u2026`
+      : flat.join("");
+  return `\u201c${excerpt}\u201d`;
+}
+
+/**
+ * The same comment for text selected in an assistant response. `messageText` is the response's
+ * markdown, so the lines anchor the way a file's do; a short quote of the selection stands in for
+ * the file path.
+ */
+export function buildResponseSelectionComment(input: {
+  id: string;
+  messageText: string;
+  selectedText: string;
+  note: string;
+}): ReviewCommentContext {
+  const comment = buildMarkdownSelectionComment({
+    id: input.id,
+    filePath: responseCommentReference(input.selectedText),
+    contents: input.messageText,
+    selectedText: input.selectedText,
+    note: input.note,
+  });
+  return {
+    ...comment,
+    sectionId: RESPONSE_COMMENT_SECTION_ID,
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- stored in the review comment record sent to the agent
+    sectionTitle: "Response comment",
+    ...(comment.diff === "" ? {} : { fenceLanguage: "md" }),
+  };
 }

@@ -31,6 +31,7 @@ import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLega
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   collectComposerContextReferences,
+  RESPONSE_COMMENT_SECTION_ID,
   sanitizeComposerContextLabel,
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
@@ -105,6 +106,8 @@ export function reviewCommentContextLabel(
   if (isPullRequestSummaryContext(comment) && pullRequestNumber !== null) {
     return `#${pullRequestNumber}`;
   }
+  // A comment on an assistant response keeps its quote in `filePath`, where a file would have its path.
+  if (comment.sectionId === RESPONSE_COMMENT_SECTION_ID) return comment.filePath;
   const diffRange = /^([+-])(\d+)(?: to \1(\d+))?$/u.exec(comment.rangeLabel);
   const rangeLabel = diffRange
     ? diffRangeLabel(diffRange[2]!, diffRange[3], diffRange[1] === "-", resolve)
@@ -117,6 +120,7 @@ export function reviewCommentContextLabel(
 const REVIEW_SECTION_TITLES: ReadonlyMap<string, string> = new Map([
   ["File comment", msg("File comment")],
   ["Review guide", msg("Review guide")],
+  ["Response comment", msg("Response comment")],
 ]);
 
 /** A stored review comment `sectionTitle` for display; the record itself stays English. */

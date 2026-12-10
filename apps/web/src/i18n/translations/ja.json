@@ -2601,6 +2601,7 @@
   "9206ecf328948f90": "ターミナルを閉じる",
   "9b1326a11cfe3308": "このスレッドにはまだターミナルセッションがありません。",
   "94ebdc088ba805b3": "{status}: {title}",
+  "346bbc59ca4d3abb": "Response comment",
   "4f63d64b0b8340cb": "レビューコメント",
   "09f0553bf8679460": "{count, plural, other {{count} 個の要素}}",
   "f11e9800c4f3f7cb": "{count, plural, other {{count} 個の領域}}",
@@ -12240,7 +12241,7 @@
   "d75a4605696c3c8b": "Comment",
   "549cfd486d78f4b2": "Add a comment for the agent",
   "0c5c803675d9c76a": "Add to composer",
-  "91563f86b213046f": "Select text in a rendered markdown file and add a comment. Comments go to the composer with the file path, source lines, and the text you selected.",
+  "e5c039db97f08d22": "Select text in a rendered markdown file or an assistant response and add a comment. Comments go to the composer with the text you selected, and for a file its path and source lines.",
   "e60f670ebd67f9f6": "Comments on rendered markdown",
-  "904068f142b2d56a": "beta labs markdown preview select text comment review note composer"
+  "ce2524ac42bdeb92": "beta labs markdown preview chat response select text comment review note composer"
 }
