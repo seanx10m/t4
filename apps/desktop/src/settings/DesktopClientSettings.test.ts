@@ -64,6 +64,7 @@ const clientSettings: ClientSettings = {
   boringSidebarEnabled: false,
   boringSidebarMultilineRows: false,
   multiWindowEnabled: false,
+  markdownCommentsEnabled: false,
   threadPrioritiesEnabled: false,
   threadDetailsUsageEnabled: false,
   threadDetailsItems: {},
