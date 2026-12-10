@@ -13,6 +13,9 @@ import {
 import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
 import { replaceThreadLinks, threadLinkCandidates } from "./threadLinks.ts";
 
+/** A review comment on text in an assistant response; its `filePath` is a short quote, not a file. */
+export const RESPONSE_COMMENT_SECTION_ID = "response";
+
 const CONTEXT_PROTOCOL = "t3-context:";
 const COMPOSER_CONTEXT_HREF_PREFIX = `${CONTEXT_PROTOCOL}//v1/`;
 const CONTEXT_KIND_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
@@ -329,7 +332,9 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
     }
     case "review-comment": {
       const lines = [
-        `file: ${record.filePath}`,
+        record.sectionId === RESPONSE_COMMENT_SECTION_ID
+          ? `response: your earlier response, at ${record.filePath}`
+          : `file: ${record.filePath}`,
         `range: ${record.rangeLabel} (${record.startIndex}-${record.endIndex})`,
         `section: ${record.sectionTitle}`,
       ];

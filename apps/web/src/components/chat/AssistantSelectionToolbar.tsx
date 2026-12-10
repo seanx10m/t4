@@ -5,13 +5,15 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { QuoteIcon } from "lucide-react";
+import { MessageSquarePlusIcon, QuoteIcon } from "lucide-react";
 import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   captureAssistantTextSelection,
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
+import { useClientSettings } from "~/hooks/useSettings";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
@@ -19,23 +21,36 @@ import {
   type SelectionActionPoint,
 } from "~/lib/selectionActions";
 import { Button } from "../ui/button";
+import { AssistantResponseCommentEditor } from "./AssistantResponseCommentEditor";
 import { BackgroundThreadContext } from "./backgroundThread";
 
 export function AssistantSelectionToolbar({
   viewport,
   threadRef,
   onCite,
+  onComment,
+  getResponseText,
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
   onCite: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  /** Adds a note on the selection to the composer. Absent where the thread takes no comments. */
+  onComment?: (comment: ReviewCommentContext) => void;
+  /** A response's markdown, which places a comment in its source lines. */
+  getResponseText?: (messageId: MessageId) => string | null;
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
     position: SelectionActionPoint;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
-  const toolbarRef = useRef<HTMLButtonElement>(null);
+  const [commenting, setCommenting] = useState<{
+    citation: AssistantCitation;
+    sourceAnchor: AssistantCitationSourceAnchor;
+  } | null>(null);
+  const commentsEnabled = useClientSettings((settings) => settings.markdownCommentsEnabled);
+  const canComment = commentsEnabled && onComment !== undefined && getResponseText !== undefined;
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
   const gt = useGT();
@@ -162,10 +177,11 @@ export function AssistantSelectionToolbar({
       ) {
         return;
       }
-      if (toolbar.disabled) return;
+      const action = toolbar.querySelector<HTMLButtonElement>("button:not(:disabled)");
+      if (!action) return;
       event.preventDefault();
       event.stopPropagation();
-      toolbar.focus({ preventScroll: true });
+      action.focus({ preventScroll: true });
     };
     // Tab belongs to the foreground chat; a background timeline only follows its selection.
     if (!backgroundThread) document.addEventListener("keydown", focusActions, true);
@@ -178,43 +194,75 @@ export function AssistantSelectionToolbar({
     };
   }, [backgroundThread, threadRef, viewport]);
 
-  if (!selection) return null;
-  const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
+  const tooLong =
+    selection !== null && selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   const dismiss = () => {
     actionsRef.current?.cancel();
     setSelection(null);
   };
   const cite = () => {
-    if (tooLong || !onCite(selection.citation, selection.sourceAnchor)) return false;
+    if (!selection || tooLong || !onCite(selection.citation, selection.sourceAnchor)) return false;
     window.getSelection()?.removeAllRanges();
     dismiss();
     return true;
   };
-  return createPortal(
-    <Button
-      ref={toolbarRef}
-      type="button"
-      size="xs"
-      variant="glass"
-      disabled={tooLong}
-      aria-label={tooLong ? gt("Selection is too long to cite") : gt("Cite selection in composer")}
-      className="fixed z-50 max-w-[calc(100vw-1rem)]"
-      style={{ left: selection.position.x, top: selection.position.y }}
-      onPointerDown={(event) => event.preventDefault()}
-      onClick={cite}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          dismiss();
-        }
-      }}
-    >
-      <QuoteIcon aria-hidden="true" className="size-3.5" />
-      {tooLong
-        ? gt("Shorten selection")
-        : gt("Cite", { $context: "verb, button that quotes the selected text" })}
-    </Button>,
-    document.body,
+  const comment = () => {
+    if (!selection) return;
+    setCommenting({ citation: selection.citation, sourceAnchor: selection.sourceAnchor });
+    window.getSelection()?.removeAllRanges();
+    dismiss();
+  };
+  return (
+    <>
+      {selection
+        ? createPortal(
+            <div
+              ref={toolbarRef}
+              className="fixed z-50 flex max-w-[calc(100vw-1rem)] gap-1"
+              style={{ left: selection.position.x, top: selection.position.y }}
+              onPointerDown={(event) => event.preventDefault()}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  dismiss();
+                }
+              }}
+            >
+              <Button
+                type="button"
+                size="xs"
+                variant="glass"
+                disabled={tooLong}
+                aria-label={
+                  tooLong ? gt("Selection is too long to cite") : gt("Cite selection in composer")
+                }
+                onClick={cite}
+              >
+                <QuoteIcon aria-hidden="true" className="size-3.5" />
+                {tooLong
+                  ? gt("Shorten selection")
+                  : gt("Cite", { $context: "verb, button that quotes the selected text" })}
+              </Button>
+              {canComment ? (
+                <Button type="button" size="xs" variant="glass" onClick={comment}>
+                  <MessageSquarePlusIcon aria-hidden="true" className="size-3.5" />
+                  {gt("Comment")}
+                </Button>
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
+      {commenting && canComment ? (
+        <AssistantResponseCommentEditor
+          citation={commenting.citation}
+          sourceAnchor={commenting.sourceAnchor}
+          getResponseText={getResponseText}
+          onComment={onComment}
+          onClose={() => setCommenting(null)}
+        />
+      ) : null}
+    </>
   );
 }

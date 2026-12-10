@@ -52,7 +52,10 @@ import {
   reviewCommentRangeText,
   reviewCommentSectionText,
 } from "~/lib/composerContextRecords";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import {
+  formatComposerContextReference,
+  RESPONSE_COMMENT_SECTION_ID,
+} from "@t3tools/shared/composerContextReferences";
 import { ContextChip, ContextChipLabel, type ContextChipKind } from "../ContextChip";
 import { createContextPresentationRegistry } from "../contextPresentationRegistry";
 import type { ChatMarkdownContextReference } from "../ChatMarkdown";
@@ -485,7 +488,11 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         const label = reviewCommentContextLabel(record, context.m);
         const kindLabel = isPullRequest
           ? pullRequestContextKindLabel(record, context.m)
-          : context.m(msg("Review comment"));
+          : context.m(
+              record.sectionId === RESPONSE_COMMENT_SECTION_ID
+                ? msg("Response comment")
+                : msg("Review comment"),
+            );
         const pullRequestState = pullRequestContextDisplayState(record) ?? "unknown";
         if (isPullRequest && record.pullRequest !== undefined) {
           return (
@@ -602,9 +609,11 @@ function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentConte
   return (
     <div className="space-y-2 rounded-lg border border-border/70 bg-background/70 p-3">
       <div className="space-y-1">
-        <div className="text-xs font-medium text-foreground">
-          {formatWorkspaceRelativePath(comment.filePath, ctx.workspaceRoot)}
-        </div>
+        {comment.sectionId === RESPONSE_COMMENT_SECTION_ID ? null : (
+          <div className="text-xs font-medium text-foreground">
+            {formatWorkspaceRelativePath(comment.filePath, ctx.workspaceRoot)}
+          </div>
+        )}
         <div className="text-2xs text-muted-foreground">
           {reviewCommentSectionText(comment.sectionTitle, m)} ·{" "}
           {reviewCommentRangeText(comment.rangeLabel, m)}

@@ -38,6 +38,25 @@ export function findAssistantCitationSourceAnchor(
   return range ? { source, range, viewport } : null;
 }
 
+/**
+ * Where a popup beside cited text sits: the last line of the range. Code blocks and tables scroll
+ * sideways inside the response, so the text can end in their hidden overflow. Base UI only shifts
+ * the popup while it still touches the anchor, so the anchor is clamped to the response's width.
+ */
+export function assistantSourcePopupAnchor(anchor: AssistantCitationSourceAnchor) {
+  return {
+    contextElement: anchor.source,
+    getBoundingClientRect: () => {
+      const rects = anchor.range.getClientRects();
+      const rect = rects.item(rects.length - 1) ?? anchor.range.getBoundingClientRect();
+      const bounds = anchor.source.getBoundingClientRect();
+      const left = Math.min(Math.max(rect.left, bounds.left), bounds.right);
+      const right = Math.max(Math.min(rect.right, bounds.right), left);
+      return new DOMRect(left, rect.top, right - left, rect.height);
+    },
+  };
+}
+
 const CONTROL_SELECTOR = "button, input, textarea, select, [role=button], [contenteditable]";
 const EXCLUDED_SELECTOR = `${CONTROL_SELECTOR}, [hidden], [aria-hidden=true], script, style, template, noscript, svg`;
 const BLOCK_SELECTOR =

@@ -151,6 +151,11 @@ delete it like other inline context. Copying, reloading, and restoring a
 with its quote, and sending tells the agent which words were quoted and which comment you wrote.
 The quoted text and comment count toward the message limit.
 
+With **Settings > Labs > Comments on rendered markdown** on, the same selection also offers
+**Comment**. Write a note and choose **Add to composer** to attach it as a chip, named by a short
+excerpt of the passage. The quote travels inside the note, and sending tells the agent which
+earlier response it is about.
+
 On mobile, long-press an assistant response, adjust the text selection, and choose
 **Cite** to insert a quote at the composer cursor. If the passage appears more than
 once in that section, choose its source occurrence. Select more surrounding text

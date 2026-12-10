@@ -1,11 +1,7 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { MessageSquarePlusIcon } from "lucide-react";
-import { useGT } from "gt-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
-import { Popover, PopoverPopup } from "~/components/ui/popover";
-import { Textarea } from "~/components/ui/textarea";
+import { SelectionCommentPopover } from "~/components/SelectionCommentPopover";
 import { useClientSettings } from "~/hooks/useSettings";
 import { randomUUID } from "~/lib/utils";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
@@ -25,12 +21,10 @@ export function RenderedMarkdownComments(props: {
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly children: ReactNode;
 }) {
-  const gt = useGT();
   const enabled = useClientSettings((settings) => settings.markdownCommentsEnabled);
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const containerRef = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<PendingSelection | null>(null);
-  const [note, setNote] = useState("");
   const editing = pending?.editing === true;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the document selection lives outside React; a collapsed selection dismisses the button.
@@ -60,97 +54,32 @@ export function RenderedMarkdownComments(props: {
     setPending({ text, range: range.cloneRange(), editing: false });
   };
 
-  const close = () => {
-    setPending(null);
-    setNote("");
-  };
-
-  const submit = () => {
-    if (pending === null || note.trim().length === 0) return;
-    addReviewComment(
-      props.composerDraftTarget,
-      buildMarkdownSelectionComment({
-        id: randomUUID(),
-        filePath: props.relativePath,
-        contents: props.contents,
-        selectedText: pending.text,
-        note,
-      }),
-    );
-    window.getSelection()?.removeAllRanges();
-    close();
-  };
-
   return (
     <div ref={containerRef} onPointerUp={captureSelection} onKeyUp={captureSelection}>
       {props.children}
-      <Popover
-        open={pending !== null}
-        onOpenChange={(open) => {
-          if (!open) close();
+      <SelectionCommentPopover
+        anchor={
+          pending ? { getBoundingClientRect: () => pending.range.getBoundingClientRect() } : null
+        }
+        quote={pending?.text ?? ""}
+        editing={editing}
+        onEdit={() => setPending((current) => (current ? { ...current, editing: true } : current))}
+        onSubmit={(note) => {
+          if (pending === null) return;
+          addReviewComment(
+            props.composerDraftTarget,
+            buildMarkdownSelectionComment({
+              id: randomUUID(),
+              filePath: props.relativePath,
+              contents: props.contents,
+              selectedText: pending.text,
+              note,
+            }),
+          );
+          window.getSelection()?.removeAllRanges();
         }}
-      >
-        <PopoverPopup
-          anchor={
-            pending
-              ? { getBoundingClientRect: () => pending.range.getBoundingClientRect() }
-              : undefined
-          }
-          side="bottom"
-          width={editing ? "md" : "auto"}
-          padding="compact"
-          initialFocus={editing}
-        >
-          {editing ? (
-            <form
-              className="flex w-full flex-col gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                submit();
-              }}
-            >
-              <blockquote className="line-clamp-3 border-s-2 border-border ps-2 text-xs text-muted-foreground">
-                {pending?.text.trim()}
-              </blockquote>
-              <Textarea
-                autoFocus
-                aria-label={gt("Comment")}
-                placeholder={gt("Add a comment for the agent")}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                    event.preventDefault();
-                    submit();
-                  }
-                }}
-              />
-              <div className="flex justify-end gap-2">
-                <Button type="button" size="xs" variant="ghost" onClick={close}>
-                  {gt("Cancel")}
-                </Button>
-                <Button type="submit" size="xs" disabled={note.trim().length === 0}>
-                  {gt("Add to composer")}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              // Keeps the text selected while the button takes the click.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() =>
-                setPending((current) => (current ? { ...current, editing: true } : current))
-              }
-            >
-              <MessageSquarePlusIcon />
-              {gt("Comment")}
-            </Button>
-          )}
-        </PopoverPopup>
-      </Popover>
+        onClose={() => setPending(null)}
+      />
     </div>
   );
 }

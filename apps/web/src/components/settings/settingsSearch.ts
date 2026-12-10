@@ -524,7 +524,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "markdown-comments",
     title: msg("Comments on rendered markdown"),
     to: "/settings/labs",
-    searchTerms: [msg("beta labs markdown preview select text comment review note composer")],
+    searchTerms: [
+      msg("beta labs markdown preview chat response select text comment review note composer"),
+    ],
   },
   {
     id: "tool-call-visibility",

@@ -123,7 +123,7 @@ function MarkdownCommentsRow() {
     <SettingsRow
       {...searchableSetting("markdown-comments")}
       description={gt(
-        "Select text in a rendered markdown file and add a comment. Comments go to the composer with the file path, source lines, and the text you selected.",
+        "Select text in a rendered markdown file or an assistant response and add a comment. Comments go to the composer with the text you selected, and for a file its path and source lines.",
       )}
       control={
         <Switch
