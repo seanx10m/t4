@@ -1,8 +1,11 @@
 import "~/index.css";
 
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import { resetBrowserHistoryForTests, useBrowserHistoryStore } from "~/browserHistoryStore";
+import { resetBrowserPinsForTests, useBrowserPinStore } from "~/browserPinStore";
 
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import type { RightPanelSurface } from "~/rightPanelStore";
@@ -146,7 +149,10 @@ const BROWSER_SURFACE: RightPanelSurface = {
 };
 const DIFF_SURFACE: RightPanelSurface = { id: "diff", kind: "diff" };
 
-function panel(activeSurface: RightPanelSurface) {
+function panel(
+  activeSurface: RightPanelSurface | null,
+  overrides: Partial<RightPanelTabsProps> = {},
+) {
   const noop = () => {};
   const props: RightPanelTabsProps = {
     mode: "inline",
@@ -161,7 +167,7 @@ function panel(activeSurface: RightPanelSurface) {
     }),
     surfaces: [BROWSER_SURFACE, DIFF_SURFACE],
     environmentId: EnvironmentId.make("environment-local"),
-    activeSurfaceId: activeSurface.id,
+    activeSurfaceId: activeSurface?.id ?? null,
     pendingSurfaceIds: new Set(),
     previewSessions: {},
     desktopByTabId: {},
@@ -198,7 +204,7 @@ function panel(activeSurface: RightPanelSurface) {
       </div>
     ),
   };
-  return <RightPanelTabs {...props} />;
+  return <RightPanelTabs {...props} {...overrides} />;
 }
 
 // Chromium focuses on an uncancelled mousedown and runs history back/forward on an
@@ -219,6 +225,47 @@ function releaseThumbButton(
 }
 
 const STAYS_PUT = { focusMoved: false, routerMoved: false };
+
+describe("Browser pickers", () => {
+  it("list pinned, then recent pages under the profiles, and open them in a new tab", async () => {
+    resetBrowserHistoryForTests();
+    resetBrowserPinsForTests();
+    const threadRef = {
+      environmentId: EnvironmentId.make("environment-local"),
+      threadId: ThreadId.make("thread-1"),
+    };
+    const now = Date.UTC(2026, 11, 11);
+    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    const history = useBrowserHistoryStore.getState();
+    history.registerThreadProject(threadRef, "project");
+    history.recordVisit("project", "http://localhost:5173/", now);
+    history.recordVisit("project", "https://docs.test/", now - 4 * 86_400_000);
+    history.setTitleForUrl("project", "https://docs.test/", "Docs");
+    useBrowserPinStore.getState().pin("project", "http://localhost:5173/", 1, { title: "Dev app" });
+    const onOpenUrl = vi.fn();
+    const onAddBrowser = vi.fn();
+    await using _screen = await render(
+      panel(null, { browserPages: { threadRef, onOpenUrl }, onAddBrowser }),
+    );
+
+    await userEvent.click(page.getByRole("button", { name: "Open browser in a profile" }));
+    const items = page.getByRole("menu").getByRole("menuitem");
+    await expect.element(items.first()).toBeVisible();
+    expect(items.elements().map((item) => item.textContent)).toEqual([
+      "Default",
+      "Incognito",
+      "Dev app:5173",
+      "Docs4d",
+      "All pages…",
+    ]);
+    await userEvent.click(page.getByRole("menuitem", { name: /Dev app/ }));
+    expect(onOpenUrl).toHaveBeenCalledExactlyOnceWith("http://localhost:5173/");
+
+    await userEvent.click(page.getByRole("button", { name: "Open browser in a profile" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "All pages…" }));
+    expect(onAddBrowser).toHaveBeenCalledOnce();
+  });
+});
 
 describe("right panel thumb buttons", () => {
   it("keep the app router still over a surface that is not a browser", async () => {

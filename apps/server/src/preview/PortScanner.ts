@@ -370,6 +370,23 @@ const lsofProcessIds = (raw: string): ReadonlyArray<number> => {
   return [...pids];
 };
 
+/** Each pid's folder in `lsof -a -d cwd -F pn` output; lsof prints nothing for a pid it cannot read. */
+const parseLsofWorkingDirectories = (
+  raw: string,
+  pids: ReadonlyArray<number>,
+): ReadonlyMap<number, string | null> => {
+  const directories = new Map<number, string | null>(pids.map((pid) => [pid, null]));
+  let pid: number | null = null;
+  for (const line of raw.split("\n")) {
+    if (line.startsWith("p")) {
+      pid = Number.parseInt(line.slice(1), 10);
+    } else if (line.startsWith("n/") && pid !== null && directories.has(pid)) {
+      directories.set(pid, line.slice(1));
+    }
+  }
+  return directories;
+};
+
 const AGENT_THREAD_ASSIGNMENT = new RegExp(`(?:^|\\s)${AGENT_THREAD_ENV}=(\\S+)`);
 
 /** Reads `/proc/<pid>/environ`, whose entries are NUL-separated. */
@@ -514,7 +531,8 @@ const serversEqual = (
       a.pid !== b.pid ||
       a.terminal?.threadId !== b.terminal?.threadId ||
       a.terminal?.terminalId !== b.terminal?.terminalId ||
-      a.agent?.threadId !== b.agent?.threadId
+      a.agent?.threadId !== b.agent?.threadId ||
+      a.cwd !== b.cwd
     ) {
       return false;
     }
@@ -555,6 +573,9 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
   // environment, so a pid is read once while it listens. Cleared while no client retains the
   // scanner, since unscanned pids can be reused.
   const agentThreadsRef = yield* Ref.make<ReadonlyMap<number, AgentListener | null>>(new Map());
+  // Each listed pid's working directory, or null when unreadable. A process rarely changes
+  // folders, so a pid is read once while it is listed.
+  const workingDirectoriesRef = yield* Ref.make<ReadonlyMap<number, string | null>>(new Map());
   const agentCommandStopWatchers = new Set<AgentCommandStopWatcher>();
   let runningAgents = 0;
   // An agent that exited, or a cache cleared with a marked listener, owes one listener read: the
@@ -872,6 +893,62 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     } satisfies WebProbeSnapshot;
   });
 
+  const readWorkingDirectories = Effect.fn("PortDiscovery.readWorkingDirectories")(function* (
+    pids: ReadonlyArray<number>,
+  ) {
+    // Windows has no cheap way to read another process's working directory.
+    if (hostPlatform === "win32") {
+      return new Map<number, string | null>(pids.map((pid) => [pid, null]));
+    }
+    if (hostPlatform === "linux") {
+      return new Map(
+        yield* Effect.forEach(
+          pids,
+          (pid) =>
+            fileSystem.readLink(`/proc/${pid}/cwd`).pipe(
+              Effect.map((cwd): readonly [number, string | null] => [pid, cwd]),
+              Effect.orElseSucceed(() => [pid, null] as const),
+            ),
+          { concurrency: 16 },
+        ),
+      );
+    }
+    // lsof exits nonzero when it cannot read one of the pids. A failed run caches nothing, so the
+    // next scan asks again.
+    return yield* processRunner
+      .run({
+        command: "lsof",
+        args: ["-a", "-d", "cwd", "-p", pids.join(","), "-F", "pn"],
+        timeout: Duration.millis(LSOF_TIMEOUT_MS),
+        maxOutputBytes: 1024 * 1024,
+      })
+      .pipe(
+        Effect.map((result) => parseLsofWorkingDirectories(result.stdout, pids)),
+        Effect.orElseSucceed(() => new Map<number, string | null>()),
+      );
+  });
+
+  // t4 fork: the folder each listed server runs from, so servers with one process name can be told
+  // apart. Every poll runs this, so it shares the scan's span; uncached reads keep their own.
+  const withWorkingDirectories = Effect.fnUntraced(function* (snapshot: WebProbeSnapshot) {
+    const servers = [...snapshot.discovered, ...snapshot.configured.values()];
+    const pids = new Set(servers.flatMap((server) => (server.pid === null ? [] : [server.pid])));
+    const cached = yield* Ref.get(workingDirectoriesRef);
+    const unread = [...pids].filter((pid) => !cached.has(pid));
+    const read =
+      unread.length === 0
+        ? new Map<number, string | null>()
+        : yield* readWorkingDirectories(unread);
+    const directories = new Map([...cached, ...read].filter(([pid]) => pids.has(pid)));
+    yield* Ref.set(workingDirectoriesRef, directories);
+    const withCwd = (server: DiscoveredLocalServer): DiscoveredLocalServer =>
+      server.pid === null ? server : { ...server, cwd: directories.get(server.pid) ?? null };
+    return {
+      discovered: snapshot.discovered.map(withCwd),
+      configured: new Map([...snapshot.configured].map(([key, server]) => [key, withCwd(server)])),
+    } satisfies WebProbeSnapshot;
+  });
+
   const recoverProcessProbeFailure =
     (probe: "lsof" | "windows-listeners") => (error: ProcessRunner.ProcessRunError) =>
       Effect.logDebug("preview port process probe failed; probing configured URLs only", {
@@ -961,7 +1038,9 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
   });
 
   const scanSnapshot = (configuredUrls: ReadonlyArray<string>) =>
-    scanSemaphore.withPermits(1)(scanUnlocked(configuredUrls));
+    scanSemaphore.withPermits(1)(
+      scanUnlocked(configuredUrls).pipe(Effect.flatMap(withWorkingDirectories)),
+    );
 
   const scanOnce: PortDiscovery["Service"]["scan"] = (configuredUrls = []) => {
     const normalized = normalizeConfiguredUrls(configuredUrls);
@@ -1029,6 +1108,7 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
       Effect.gen(function* () {
         yield* Ref.set(socketOwnersRef, new Map());
         yield* Ref.set(socketOwnerMissesRef, new Map());
+        yield* Ref.set(workingDirectoriesRef, new Map());
         const threads = yield* Ref.getAndSet(agentThreadsRef, new Map());
         if ([...threads.values()].some((threadId) => threadId !== null)) agentScanPending = true;
       }),

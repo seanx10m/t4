@@ -31,11 +31,11 @@ import { msg, T, useGT, useMessages } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import {
-  BROWSER_HISTORY_MAX_ENTRIES_PER_PROJECT,
+  browserPageKey,
   recordVisitForThread,
-  removeUrlForThread,
-  useThreadRecentHistory,
+  useEnvironmentHostname,
 } from "~/browserHistoryStore";
+import { pinUrlForThread, unpinUrlForThread, useThreadPins } from "~/browserPinStore";
 import { type ComposerImageAttachment, useComposerDraftStore } from "~/composerDraftStore";
 import { capturePreviewAnnotationScreenshot } from "~/lib/previewAnnotation";
 import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
@@ -194,10 +194,9 @@ export function PreviewView({
     useState<DesktopPreviewAnnotationVoiceConfig | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const previewState = useThreadPreviewState(threadRef);
-  const recentHistoryEntries = useThreadRecentHistory(
-    threadRef,
-    BROWSER_HISTORY_MAX_ENTRIES_PER_PROJECT,
-  );
+  // t4 fork: pinned pages drive the address bar's pin button and its mod+d toggle.
+  const pins = useThreadPins(threadRef);
+  const environmentHostname = useEnvironmentHostname(threadRef.environmentId);
   const miniPlayerTabId = usePreviewMiniPlayerStore((state) =>
     selectThreadPreviewMiniPlayerTabId(state.byThreadKey, threadRef),
   );
@@ -306,16 +305,11 @@ export function PreviewView({
       : null;
   };
 
-  // Incognito visits stay out of the project's persisted history.
-  const isHistoryProfile = (profileId: string | null) =>
-    profileId !== null && profileId !== INCOGNITO_BROWSER_PROFILE_ID;
-
   const handleSubmitUrl = async (next: string) => {
     try {
       const resolved = resolveAddressBarInput(next, resolveSearchUrlTemplate(getClientSettings()));
-      if (isHistoryProfile(await navigateToResolvedUrl(resolved))) {
-        recordVisitForThread(threadRef, resolved);
-      }
+      const profileId = await navigateToResolvedUrl(resolved);
+      if (profileId !== null) recordVisitForThread(threadRef, resolved, { profileId });
     } catch (error) {
       toastManager.add({
         type: "error",
@@ -333,9 +327,8 @@ export function PreviewView({
         isServerTab || !previewBridge
           ? normalizePreviewUrl(next)
           : resolveDiscoveredServerUrl(threadRef.environmentId, next);
-      if (isHistoryProfile(await navigateToResolvedUrl(resolved))) {
-        recordVisitForThread(threadRef, next);
-      }
+      const profileId = await navigateToResolvedUrl(resolved);
+      if (profileId !== null) recordVisitForThread(threadRef, next, { profileId });
     } catch (error) {
       toastManager.add({
         type: "error",
@@ -455,6 +448,17 @@ export function PreviewView({
   const handleForward = () => {
     if (isServerTab) serverSurfaceRef.current?.history(1);
     else if (previewBridge && runtimeTabId) void previewBridge.goForward(runtimeTabId);
+  };
+
+  const pageKey = url ? browserPageKey(url, environmentHostname) : null;
+  const pagePinned =
+    pageKey !== null &&
+    pins.some((pin) => browserPageKey(pin.url, environmentHostname) === pageKey);
+  const handleTogglePin = () => {
+    if (!url) return;
+    if (pagePinned) unpinUrlForThread(threadRef, url);
+    else
+      pinUrlForThread(threadRef, url, navStatus._tag === "Success" ? navStatus.title : undefined);
   };
 
   const handleOpenInBrowser = () => {
@@ -966,6 +970,9 @@ export function PreviewView({
         case "find":
           handleFind();
           return;
+        case "toggle-pin":
+          handleTogglePin();
+          return;
         case "toggle-panel":
           return;
       }
@@ -983,6 +990,7 @@ export function PreviewView({
       if (action === "preview.zoomOut") onPreviewAction("zoom-out");
       if (action === "preview.resetZoom") onPreviewAction("reset-zoom");
       if (action === "preview.find") onPreviewAction("find");
+      if (action === "preview.togglePin") onPreviewAction("toggle-pin");
     });
     return () => {
       unsubscribeAction();
@@ -1018,7 +1026,23 @@ export function PreviewView({
         onRefresh={handleRefresh}
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
+        suggestions={{
+          threadRef,
+          configuredUrls,
+          onOpen: (next) => void handleOpenServerUrl(next),
+        }}
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
+        pin={
+          tabId && url
+            ? {
+                pinned: pagePinned,
+                onToggle: handleTogglePin,
+                shortcutLabel: shortcutLabelForCommand(keybindings, "preview.togglePin", {
+                  context: { previewFocus: true, previewOpen: true },
+                }),
+              }
+            : undefined
+        }
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
         captureDisabled={!desktopOverlay || isUnreachable}
         recording={recordingRuntimeTabId !== null}
@@ -1147,10 +1171,8 @@ export function PreviewView({
         {showEmptyState ? (
           <PreviewEmptyState
             threadRef={threadRef}
-            environmentId={threadRef.environmentId}
             configuredUrls={configuredUrls}
-            recentEntries={recentHistoryEntries}
-            onRemoveRecent={(url) => removeUrlForThread(threadRef, url)}
+            incognito={activeProfileId === INCOGNITO_BROWSER_PROFILE_ID}
             onOpenUrl={(next) => void handleOpenServerUrl(next)}
           />
         ) : null}
