@@ -30,7 +30,12 @@ import {
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { recordVisitForThread } from "~/browserHistoryStore";
+import {
+  browserPageKey,
+  recordVisitForThread,
+  useEnvironmentHostname,
+} from "~/browserHistoryStore";
+import { pinUrlForThread, unpinUrlForThread, useThreadPins } from "~/browserPinStore";
 import { type ComposerImageAttachment, useComposerDraftStore } from "~/composerDraftStore";
 import { capturePreviewAnnotationScreenshot } from "~/lib/previewAnnotation";
 import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
@@ -189,6 +194,8 @@ export function PreviewView({
     useState<DesktopPreviewAnnotationVoiceConfig | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const previewState = useThreadPreviewState(threadRef);
+  const pins = useThreadPins(threadRef);
+  const environmentHostname = useEnvironmentHostname(threadRef.environmentId);
   const miniPlayerTabId = usePreviewMiniPlayerStore((state) =>
     selectThreadPreviewMiniPlayerTabId(state.byThreadKey, threadRef),
   );
@@ -440,6 +447,17 @@ export function PreviewView({
   const handleForward = () => {
     if (isServerTab) serverSurfaceRef.current?.history(1);
     else if (previewBridge && runtimeTabId) void previewBridge.goForward(runtimeTabId);
+  };
+
+  const pageKey = url ? browserPageKey(url, environmentHostname) : null;
+  const pagePinned =
+    pageKey !== null &&
+    pins.some((pin) => browserPageKey(pin.url, environmentHostname) === pageKey);
+  const handleTogglePin = () => {
+    if (!url) return;
+    if (pagePinned) unpinUrlForThread(threadRef, url);
+    else
+      pinUrlForThread(threadRef, url, navStatus._tag === "Success" ? navStatus.title : undefined);
   };
 
   const handleOpenInBrowser = () => {
@@ -951,6 +969,9 @@ export function PreviewView({
         case "find":
           handleFind();
           return;
+        case "toggle-pin":
+          handleTogglePin();
+          return;
         case "toggle-panel":
           return;
       }
@@ -968,6 +989,7 @@ export function PreviewView({
       if (action === "preview.zoomOut") onPreviewAction("zoom-out");
       if (action === "preview.resetZoom") onPreviewAction("reset-zoom");
       if (action === "preview.find") onPreviewAction("find");
+      if (action === "preview.togglePin") onPreviewAction("toggle-pin");
     });
     return () => {
       unsubscribeAction();
@@ -1004,6 +1026,17 @@ export function PreviewView({
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
+        pin={
+          tabId && url
+            ? {
+                pinned: pagePinned,
+                onToggle: handleTogglePin,
+                shortcutLabel: shortcutLabelForCommand(keybindings, "preview.togglePin", {
+                  context: { previewFocus: true, previewOpen: true },
+                }),
+              }
+            : undefined
+        }
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
         captureDisabled={!desktopOverlay || isUnreachable}
         recording={recordingRuntimeTabId !== null}

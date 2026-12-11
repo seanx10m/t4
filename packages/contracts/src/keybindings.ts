@@ -84,6 +84,8 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "preview.zoomOut",
   "preview.resetZoom",
   "preview.find",
+  // t4 fork: pin or unpin the open browser page.
+  "preview.togglePin",
   "commandPalette.toggle",
   "filePicker.toggle",
   "projectSearch.toggle",

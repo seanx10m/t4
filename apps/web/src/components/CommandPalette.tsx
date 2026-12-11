@@ -1463,6 +1463,20 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  if (activeThreadPreviewOpen) {
+    actionItems.push({
+      kind: "action",
+      value: "toggle-pin-browser-page",
+      title: gt("Pin or unpin the browser page"),
+      searchTerms: ["pin", "unpin", "bookmark", "browser", "preview", "page"],
+      icon: <PinIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "preview.togglePin",
+      run: async () => {
+        dispatchPreviewAction("toggle-pin");
+      },
+    });
+  }
+
   if (activeThreadKey !== null) {
     actionItems.push({
       kind: "action",
