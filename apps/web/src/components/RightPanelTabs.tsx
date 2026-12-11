@@ -144,7 +144,7 @@ export interface RightPanelTabsProps {
   onAddBrowser: () => void;
   /** Keep separate from the DOM click handler so a MouseEvent cannot become a profile id. */
   onAddBrowserInProfile: (profileId: string) => void;
-  /** The thread whose pinned and recent pages the Browser menus offer. */
+  /** t4 fork: the thread whose pinned and recent pages the Browser menus offer. */
   browserPages?: BrowserPickerPagesSource | undefined;
   onAddTerminal: () => void;
   onAddDiff: () => void;

@@ -194,6 +194,7 @@ export function PreviewView({
     useState<DesktopPreviewAnnotationVoiceConfig | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const previewState = useThreadPreviewState(threadRef);
+  // t4 fork: pinned pages drive the address bar's pin button and its mod+d toggle.
   const pins = useThreadPins(threadRef);
   const environmentHostname = useEnvironmentHostname(threadRef.environmentId);
   const miniPlayerTabId = usePreviewMiniPlayerStore((state) =>
