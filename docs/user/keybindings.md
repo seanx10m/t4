@@ -165,6 +165,13 @@ is also in the browser's **⋮** menu and the command palette. A page that handl
 such as a code editor, keeps its own find. Use the **⋮** menu to reach the browser's find there.
 Streamed browser tabs and T3 Code in a web browser do not support it.
 
+## Pin a browser page
+
+`preview.togglePin` (`mod+d` while the browser tab you are looking at has focus) pins the open
+page, or unpins it, like the pin button at the right end of the address bar. Pinned pages are
+listed above Recent on the new-tab page and in the Browser menus, per project. In other panel
+tabs, such as Diff, `mod+d` still toggles the diff panel.
+
 ## Precedence
 
 The last rule whose key and condition both match wins, even if it belongs to a

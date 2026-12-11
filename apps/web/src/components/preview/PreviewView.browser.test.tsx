@@ -182,7 +182,7 @@ vi.mock(import("~/browser/ServerBrowserSurface"), async (original) => ({
 }));
 
 import { resetBrowserHistoryForTests, useBrowserHistoryStore } from "~/browserHistoryStore";
-import { resetBrowserPinsForTests } from "~/browserPinStore";
+import { resetBrowserPinsForTests, useBrowserPinStore } from "~/browserPinStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { resolveResponsiveBrowserViewportSize } from "~/browser/browserViewportLayout";
@@ -490,6 +490,26 @@ describe("PreviewView", () => {
     await forward();
     await expect.element(address).not.toHaveFocus();
     expect(listeners.size).toBe(0);
+  });
+
+  it("pins and unpins the open page from the address bar and its shortcut", async () => {
+    setup();
+    useBrowserHistoryStore.getState().registerThreadProject(TEST_THREAD_REF, "project");
+    await using _screen = await render(view());
+
+    await userEvent.click(page.getByRole("button", { name: "Pin page" }));
+    await expect
+      .element(page.getByRole("button", { name: "Unpin page" }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(useBrowserPinStore.getState().byProjectKey["project"]).toEqual([
+      { url: "http://example.com/", pinnedAt: expect.any(Number), title: "Example" },
+    ]);
+
+    act(() => dispatchPreviewAction("toggle-pin"));
+    await expect
+      .element(page.getByRole("button", { name: "Pin page" }))
+      .toHaveAttribute("aria-pressed", "false");
+    expect(useBrowserPinStore.getState().byProjectKey["project"]).toBeUndefined();
   });
 
   it("focuses the address bar each time the focus-url shortcut fires", async () => {

@@ -6,6 +6,7 @@ import {
   ExternalLink,
   MousePointerClick,
   PictureInPicture2,
+  Pin,
 } from "lucide-react";
 import {
   type FormEvent,
@@ -36,6 +37,14 @@ interface Props {
   onStopLoading: () => void;
   onSubmit: (url: string) => void;
   onOpenInBrowser?: (() => void) | undefined;
+  /** Present while a page is loaded. */
+  pin?:
+    | {
+        readonly pinned: boolean;
+        readonly onToggle: () => void;
+        readonly shortcutLabel: string | null;
+      }
+    | undefined;
   onCapture?: ((record: boolean) => void) | undefined;
   captureDisabled?: boolean | undefined;
   recording?: boolean | undefined;
@@ -66,6 +75,7 @@ export function PreviewChromeRow({
   onStopLoading,
   onSubmit,
   onOpenInBrowser,
+  pin,
   onCapture,
   captureDisabled,
   recording,
@@ -202,29 +212,52 @@ export function PreviewChromeRow({
               }
             />
           </Tooltip>
-          {onOpenInBrowser && !inputFocused ? (
+          {(onOpenInBrowser && !inputFocused) || pin ? (
             <InputGroupAddon align="inline-end">
-              {}
-              <span className="pointer-events-none flex opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/address:pointer-events-auto group-hover/address:opacity-100">
+              {onOpenInBrowser && !inputFocused ? (
+                <span className="pointer-events-none flex opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/address:pointer-events-auto group-hover/address:opacity-100">
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={onOpenInBrowser}
+                          aria-label={gt("Open in system browser")}
+                          type="button"
+                        />
+                      }
+                    >
+                      <ExternalLink />
+                    </TooltipTrigger>
+                    <TooltipPopup>
+                      <T>Open in system browser</T>
+                    </TooltipPopup>
+                  </Tooltip>
+                </span>
+              ) : null}
+              {pin ? (
                 <Tooltip>
                   <TooltipTrigger
                     render={
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        onClick={onOpenInBrowser}
-                        aria-label={gt("Open in system browser")}
+                        onClick={pin.onToggle}
+                        aria-label={pin.pinned ? gt("Unpin page") : gt("Pin page")}
+                        aria-pressed={pin.pinned}
                         type="button"
                       />
                     }
                   >
-                    <ExternalLink />
+                    <Pin fill={pin.pinned ? "currentColor" : "none"} />
                   </TooltipTrigger>
                   <TooltipPopup>
-                    <T>Open in system browser</T>
+                    {pin.pinned ? gt("Unpin page") : gt("Pin page")}
+                    {pin.shortcutLabel ? ` (${pin.shortcutLabel})` : null}
                   </TooltipPopup>
                 </Tooltip>
-              </span>
+              ) : null}
             </InputGroupAddon>
           ) : null}
         </InputGroup>
