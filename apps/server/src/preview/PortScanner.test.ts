@@ -647,7 +647,7 @@ effectIt.effect.each([
         }),
         Layer.succeed(ProcessRunner.ProcessRunner, {
           run: (input) => {
-            lsofSpawns += 1;
+            if (input.args.includes("-iTCP")) lsofSpawns += 1;
             if (mode === "fd-budget-no-lsof") return processProbeFailure(input);
             return Effect.succeed(processOutput(`p1234\ncnode\nn*:${LSOF_TEST_PORT}\n`));
           },
@@ -966,6 +966,86 @@ effectIt.effect.each(["linux", "darwin"] as const)(
       expect(yield* scanner.scan()).toEqual([]);
       expect(lsofCalls).toBe(lsofCallsAfterExit);
     }).pipe(Effect.provide(layer));
+  },
+);
+
+effectIt.effect.each(["linux", "darwin"] as const)(
+  "reports the folder each listed server runs from on %s, reading each process once",
+  (platform) => {
+    const cwdLookups: string[] = [];
+    let lsofCwdFails = platform === "darwin";
+    const missing = FileSystem.makeNoop({});
+    const layer = layerScanner.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          FileSystem.layerNoop({
+            readLink: (path) => {
+              if (!path.endsWith("/cwd")) return missing.readLink(path);
+              cwdLookups.push(path);
+              return path === "/proc/1234/cwd"
+                ? Effect.succeed("/work/app")
+                : missing.readLink(path);
+            },
+          }),
+          Layer.succeed(ProcessRunner.ProcessRunner, {
+            run: (input) => {
+              if (!input.args.includes("cwd")) {
+                // 9999 is not listed, so its folder is never read.
+                return Effect.succeed(
+                  processOutput(
+                    "p1234\ncnode\nn*:43123\np5678\ncnode\nn*:43124\np9999\ncpostgres\nn*:43125\n",
+                  ),
+                );
+              }
+              cwdLookups.push(input.args[input.args.indexOf("-p") + 1]!);
+              if (lsofCwdFails) {
+                return Effect.fail(
+                  new ProcessRunner.ProcessTimeoutError({
+                    command: input.command,
+                    argumentCount: input.args.length,
+                    timeoutMs: 5_000,
+                  }),
+                );
+              }
+              // lsof prints nothing for another user's process and exits 1.
+              return Effect.succeed({
+                ...processOutput("p1234\nfcwd\nn/work/app\n"),
+                code: ChildProcessSpawner.ExitCode(1),
+              });
+            },
+          }),
+          Layer.succeed(HostProcess.Platform, platform),
+          FetchHttpClient.layer,
+        ),
+      ),
+    );
+
+    return Effect.gen(function* () {
+      const scanner = yield* ownedScanner([1234, 5678]);
+      const snapshots: Array<ReadonlyArray<DiscoveredLocalServer>> = [];
+      yield* scanner.subscribe({ configuredUrls: [], initialSnapshot: [] }, (servers) =>
+        Effect.sync(() => snapshots.push(servers)),
+      );
+      yield* scanner.retain;
+      const folders = () => snapshots.at(-1)?.map(({ pid, cwd }) => ({ pid, cwd }));
+      if (platform === "darwin") {
+        // A failed lookup still lists the servers, and the next poll asks again.
+        expect(folders()).toEqual([
+          { pid: 1234, cwd: null },
+          { pid: 5678, cwd: null },
+        ]);
+        lsofCwdFails = false;
+        yield* TestClock.adjust(Duration.seconds(3));
+      }
+      expect(folders()).toEqual([
+        { pid: 1234, cwd: "/work/app" },
+        { pid: 5678, cwd: null },
+      ]);
+      yield* TestClock.adjust(Duration.seconds(9));
+      expect(cwdLookups).toEqual(
+        platform === "darwin" ? ["1234,5678", "1234,5678"] : ["/proc/1234/cwd", "/proc/5678/cwd"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer));
   },
 );
 
