@@ -512,6 +512,28 @@ describe("PreviewView", () => {
     expect(useBrowserPinStore.getState().byProjectKey["project"]).toBeUndefined();
   });
 
+  it("opens the address suggestion picked with the arrow keys", async () => {
+    setup();
+    const history = useBrowserHistoryStore.getState();
+    history.registerThreadProject(TEST_THREAD_REF, "project");
+    history.recordVisit("project", "https://docs.test/", 1);
+    history.setTitleForUrl("project", "https://docs.test/", "Docs");
+    await using _screen = await render(view());
+
+    await page.getByPlaceholder("Search or enter URL").fill("doc");
+    await expect.element(page.getByRole("option", { name: /Docs/ })).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect
+      .element(page.getByRole("option", { name: /Docs/ }))
+      .toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+
+    await vi.waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith(TEST_RUNTIME_TAB_ID, "https://docs.test/"),
+    );
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+  });
+
   it("focuses the address bar each time the focus-url shortcut fires", async () => {
     setup();
     await using _screen = await render(view());
