@@ -103,6 +103,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
+import { BrowserPickerItems, type BrowserPickerPagesSource } from "./preview/BrowserPickerItems";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { previewBridge } from "./preview/previewBridge";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -143,6 +144,8 @@ export interface RightPanelTabsProps {
   onAddBrowser: () => void;
   /** Keep separate from the DOM click handler so a MouseEvent cannot become a profile id. */
   onAddBrowserInProfile: (profileId: string) => void;
+  /** The thread whose pinned and recent pages the Browser menus offer. */
+  browserPages?: BrowserPickerPagesSource | undefined;
   onAddTerminal: () => void;
   onAddDiff: () => void;
   onAddFiles: () => void;
@@ -327,6 +330,7 @@ function RightPanelEmptyState(props: {
   onAddBrowser: () => void;
   onAddBrowserInProfile: (profileId: string) => void;
   browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  browserPages: BrowserPickerPagesSource | undefined;
   onAddTerminal: () => void;
   onAddDiff: () => void;
   onAddFiles: () => void;
@@ -523,16 +527,13 @@ function RightPanelEmptyState(props: {
                 >
                   {actionIcon(action, "size-4")}
                   <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate",
-                      action.label === "Browser" && props.browserProfiles.length > 1 && "pr-7",
-                    )}
+                    className={cn("min-w-0 flex-1 truncate", action.label === "Browser" && "pr-7")}
                   >
                     {messages(action.label)}
                   </span>
                   <Kbd>{action.shortcut}</Kbd>
                 </button>
-                {action.label === "Browser" && props.browserProfiles.length > 1 ? (
+                {action.label === "Browser" ? (
                   <Menu>
                     <MenuTrigger
                       render={
@@ -546,15 +547,13 @@ function RightPanelEmptyState(props: {
                     >
                       <ChevronDown className="size-3.5" />
                     </MenuTrigger>
-                    <MenuPopup align="end" side="bottom" sideOffset={6} className="max-w-56">
-                      {props.browserProfiles.map((profile) => (
-                        <MenuItem
-                          key={profile.id}
-                          onClick={() => props.onAddBrowserInProfile(profile.id)}
-                        >
-                          <span className="min-w-0 truncate">{profile.name}</span>
-                        </MenuItem>
-                      ))}
+                    <MenuPopup align="end" side="bottom" sideOffset={6} className="max-w-72">
+                      <BrowserPickerItems
+                        profiles={props.browserProfiles}
+                        pages={props.browserPages}
+                        onAddBrowser={props.onAddBrowser}
+                        onAddBrowserInProfile={props.onAddBrowserInProfile}
+                      />
                     </MenuPopup>
                   </Menu>
                 ) : null}
@@ -1540,15 +1539,13 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                             {messages(action.label)}
                             <MenuShortcut>{action.shortcut}</MenuShortcut>
                           </MenuSubTrigger>
-                          <MenuSubPopup className="max-w-56">
-                            {browserProfiles.map((profile) => (
-                              <MenuItem
-                                key={profile.id}
-                                onClick={() => props.onAddBrowserInProfile(profile.id)}
-                              >
-                                <span className="min-w-0 truncate">{profile.name}</span>
-                              </MenuItem>
-                            ))}
+                          <MenuSubPopup className="max-w-72">
+                            <BrowserPickerItems
+                              profiles={browserProfiles}
+                              pages={props.browserPages}
+                              onAddBrowser={props.onAddBrowser}
+                              onAddBrowserInProfile={props.onAddBrowserInProfile}
+                            />
                           </MenuSubPopup>
                         </MenuSub>
                       );
@@ -1636,6 +1633,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}
             browserProfiles={browserProfiles}
+            browserPages={props.browserPages}
             onAddTerminal={props.onAddTerminal}
             onAddDiff={props.onAddDiff}
             onAddFiles={props.onAddFiles}

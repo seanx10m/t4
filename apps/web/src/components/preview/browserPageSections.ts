@@ -1,3 +1,4 @@
+import { isLocalLoopbackHost, normalizeHostname } from "~/browser/browserTargetResolver";
 import { browserPageKey, type BrowserHistoryEntry } from "~/browserHistoryStore";
 import type { BrowserPin } from "~/browserPinStore";
 
@@ -40,6 +41,14 @@ export function browserPageLabel(url: string): string {
   const parsed = new URL(url);
   const path = parsed.pathname === "/" ? "" : parsed.pathname;
   return `${parsed.host}${path}${parsed.search}${parsed.hash}`;
+}
+
+/** The port alone for a local page (`:5173`), otherwise the host. */
+export function browserPageShortLabel(url: string): string {
+  const parsed = new URL(url);
+  return isLocalLoopbackHost(normalizeHostname(parsed.hostname)) && parsed.port
+    ? `:${parsed.port}`
+    : parsed.host;
 }
 
 /** Where a local server runs: relative to the folder that holds the project, else its last two folders. */
