@@ -1,4 +1,4 @@
-import type { ContextMenuItem, ThreadPriority } from "@t3tools/contracts";
+import type { ContextMenuItem, KeybindingCommand, ThreadPriority } from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
 
@@ -35,6 +35,17 @@ export type ThreadActionMenuId =
   | "delete";
 
 export const THREAD_PRIORITIES: ReadonlyArray<ThreadPriority> = [0, 1, 2, 3];
+
+export const THREAD_PRIORITY_SHORTCUTS = [
+  { priority: 0, command: "thread.priority.0" },
+  { priority: 1, command: "thread.priority.1" },
+  { priority: 2, command: "thread.priority.2" },
+  { priority: 3, command: "thread.priority.3" },
+  { priority: null, command: "thread.priority.clear" },
+] as const satisfies ReadonlyArray<{
+  readonly priority: ThreadPriority | null;
+  readonly command: KeybindingCommand;
+}>;
 
 export function threadPriorityLabel(priority: ThreadPriority): string {
   return `P${priority}`;

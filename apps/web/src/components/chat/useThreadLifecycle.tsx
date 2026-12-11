@@ -23,6 +23,7 @@ import {
   type EnvironmentId,
   type ScopedThreadRef,
   type ThreadId,
+  type ThreadPriority,
   ProviderInteractionMode,
   RuntimeMode,
 } from "@t3tools/contracts";
@@ -37,6 +38,7 @@ import {
   isBackgroundWorkStopPending,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { useAcknowledgeThreadWoke, useThreadActions } from "../../hooks/useThreadActions";
+import { useClientSettings } from "../../hooks/useSettings";
 import { settleAndAdvance } from "../../settleAndAdvance";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
@@ -190,7 +192,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const messages = useMessages();
   const navigate = useNavigate();
   const router = useRouter();
-  const { settleThread, pinThread, confirmAndUnpinThread } = useThreadActions();
+  const { settleThread, pinThread, confirmAndUnpinThread, setThreadPriority } = useThreadActions();
+  const threadPrioritiesEnabled = useClientSettings((settings) => settings.threadPrioritiesEnabled);
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const switchGitRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
@@ -688,6 +691,15 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         }),
       );
     };
+  const setPriorityShortcut = (priority: ThreadPriority | null) => () => {
+    if (!threadPrioritiesEnabled) return false;
+    if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
+    if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return false;
+    if ((activeThreadShell.priority ?? null) === priority) return;
+    void setThreadPriority(activeThreadRef, priority).then(
+      toastThreadActionFailure(m(msg("Failed to set priority"))),
+    );
+  };
   const shortcuts = {
     "thread.settle": () => {
       if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
@@ -719,6 +731,11 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         ),
       );
     },
+    "thread.priority.0": setPriorityShortcut(0),
+    "thread.priority.1": setPriorityShortcut(1),
+    "thread.priority.2": setPriorityShortcut(2),
+    "thread.priority.3": setPriorityShortcut(3),
+    "thread.priority.clear": setPriorityShortcut(null),
     "thread.regenerateTitle": () => {
       if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
       if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;

@@ -34,6 +34,14 @@ export const MODEL_PICKER_JUMP_KEYBINDING_COMMANDS = [
 export type ModelPickerJumpKeybindingCommand =
   (typeof MODEL_PICKER_JUMP_KEYBINDING_COMMANDS)[number];
 
+const THREAD_PRIORITY_KEYBINDING_COMMANDS = [
+  "thread.priority.0",
+  "thread.priority.1",
+  "thread.priority.2",
+  "thread.priority.3",
+  "thread.priority.clear",
+] as const;
+
 const THREAD_KEYBINDING_COMMANDS = [
   "thread.stop",
   "thread.rewind",
@@ -47,6 +55,7 @@ const THREAD_KEYBINDING_COMMANDS = [
   "thread.rename",
   "thread.regenerateTitle",
   "thread.undo",
+  ...THREAD_PRIORITY_KEYBINDING_COMMANDS,
   ...THREAD_JUMP_KEYBINDING_COMMANDS,
 ] as const;
 

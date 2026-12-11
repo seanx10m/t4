@@ -486,6 +486,11 @@ const LATE_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "view.reopenClosed": msg("Reopen Closed Tab"),
   "preview.focusUrl": msg("Preview: Focus URL"),
   "preview.find": msg("Preview: Find on Page"),
+  "thread.priority.0": msg("Thread: Set Priority P0"),
+  "thread.priority.1": msg("Thread: Set Priority P1"),
+  "thread.priority.2": msg("Thread: Set Priority P2"),
+  "thread.priority.3": msg("Thread: Set Priority P3"),
+  "thread.priority.clear": msg("Thread: Clear Priority"),
 };
 
 export function commandLabel(command: KeybindingCommand, resolve: MessageResolver = m): string {

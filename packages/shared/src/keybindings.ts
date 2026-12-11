@@ -132,6 +132,12 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+shift+s", command: "thread.settle", when: "!terminalFocus" },
   { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus" },
   { key: "f2", command: "thread.rename", when: "!terminalFocus" },
+  { key: "mod+alt+0", command: "thread.priority.0", when: "!terminalFocus" },
+  { key: "mod+alt+1", command: "thread.priority.1", when: "!terminalFocus" },
+  { key: "mod+alt+2", command: "thread.priority.2", when: "!terminalFocus" },
+  { key: "mod+alt+3", command: "thread.priority.3", when: "!terminalFocus" },
+  { key: "mod+alt+backspace", command: "thread.priority.clear", when: "!terminalFocus" },
+  { key: "mod+alt+p", command: "sidebar.filterByProject", when: "!terminalFocus" },
   { key: "mod+z", command: "thread.undo", when: "!terminalFocus && !editableFocus" },
   // Escape in the composer stops a running turn; on an empty composer, two presses open the rewind picker.
   {
