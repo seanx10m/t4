@@ -30,7 +30,11 @@ import {
   useProjects,
   useQuietThreadShell,
 } from "~/state/entities";
-import { readPrimaryEnvironmentId, usePrimaryEnvironmentId } from "~/state/environments";
+import {
+  readPrimaryEnvironmentId,
+  useEnvironmentHttpBaseUrl,
+  usePrimaryEnvironmentId,
+} from "~/state/environments";
 import { readPreparedConnection } from "~/state/session";
 
 import { isLocalLoopbackHost, normalizeHostname } from "./browser/browserTargetResolver";
@@ -56,7 +60,7 @@ export type BrowserHistoryEntry = { url: string; lastVisitedAt: number; title?: 
 export const BROWSER_HISTORY_MAX_ENTRIES_PER_PROJECT = 50;
 export const BROWSER_HISTORY_MAX_PROJECTS = 20;
 const BROWSER_HISTORY_MAX_URL_LENGTH = 2048;
-const BROWSER_HISTORY_MAX_TITLE_LENGTH = 512;
+export const BROWSER_HISTORY_MAX_TITLE_LENGTH = 512;
 const MAX_VALID_DATE_MS = 8_640_000_000_000_000;
 
 export function isValidHistoryTimestamp(value: unknown): value is number {
@@ -95,6 +99,22 @@ function visitLookupKey(normalized: string, environmentHostname?: string | null)
 function isStableLocalUrl(normalized: string): boolean {
   const host = normalizeHostname(new URL(normalized).hostname);
   return isLocalLoopbackHost(host) || host === "0.0.0.0";
+}
+
+/** One key per page, so loopback aliases and the environment's own host are the same page. */
+export function browserPageKey(url: string, environmentHostname?: string | null): string | null {
+  const normalized = normalizeHistoryUrl(url);
+  return normalized ? visitLookupKey(normalized, environmentHostname) : null;
+}
+
+export function readEnvironmentHostname(environmentId: EnvironmentId): string | null {
+  const connection = readPreparedConnection(environmentId);
+  return connection ? new URL(connection.httpBaseUrl).hostname : null;
+}
+
+export function useEnvironmentHostname(environmentId: EnvironmentId): string | null {
+  const httpBaseUrl = useEnvironmentHttpBaseUrl(environmentId);
+  return httpBaseUrl ? new URL(httpBaseUrl).hostname : null;
 }
 
 export function upsertHistoryEntry(
@@ -203,6 +223,13 @@ interface BrowserHistoryStoreState {
     environmentHostname?: string | null,
   ) => void;
   removeUrl: (projectKey: string, url: string) => void;
+  /** Puts a page back at `at` unless history already has it, which keeps its own visit time. */
+  restoreUrl: (
+    projectKey: string,
+    url: string,
+    at: number,
+    options?: { title?: string | undefined; environmentHostname?: string | null | undefined },
+  ) => void;
   registerThreadProject: (ref: ScopedThreadRef, projectKey: string) => void;
 }
 
@@ -278,6 +305,33 @@ export const useBrowserHistoryStore = create<BrowserHistoryStoreState>()(
           return;
         }
         set({ byProjectKey: { ...state.byProjectKey, [projectKey]: next } });
+      },
+      restoreUrl: (projectKey, url, at, options) => {
+        const normalized = normalizeHistoryUrl(url);
+        if (!normalized) return;
+        const key = visitLookupKey(normalized, options?.environmentHostname);
+        const state = get();
+        const entries = state.byProjectKey[projectKey] ?? [];
+        if (
+          entries.some(
+            (candidate) => visitLookupKey(candidate.url, options?.environmentHostname) === key,
+          )
+        )
+          return;
+        const title = options?.title?.trim().slice(0, BROWSER_HISTORY_MAX_TITLE_LENGTH);
+        const entry: BrowserHistoryEntry = {
+          url: normalized,
+          lastVisitedAt: at,
+          ...(title ? { title } : {}),
+        };
+        const index = entries.findIndex((candidate) => candidate.lastVisitedAt < at);
+        const next = index === -1 ? [...entries, entry] : entries.toSpliced(index, 0, entry);
+        set({
+          byProjectKey: evictExcessProjects({
+            ...state.byProjectKey,
+            [projectKey]: next.slice(0, BROWSER_HISTORY_MAX_ENTRIES_PER_PROJECT),
+          }),
+        });
       },
       registerThreadProject: (ref, projectKey) => {
         const threadKey = scopedThreadKey(ref);
@@ -379,7 +433,7 @@ function readThreadProjectRef(ref: ScopedThreadRef): ScopedProjectRef | null {
  * land. Until the project loads, or client settings hydrate (the grouping is
  * unknown before then), the last registration stands and writes stay queued.
  */
-function resolveThreadProjectKey(ref: ScopedThreadRef): string | undefined {
+export function resolveThreadProjectKey(ref: ScopedThreadRef): string | undefined {
   const state = useBrowserHistoryStore.getState();
   const registered = state.projectKeyByThreadKey[scopedThreadKey(ref)];
   if (!isClientSettingsHydrated()) {
@@ -402,13 +456,18 @@ function resolveThreadProjectKey(ref: ScopedThreadRef): string | undefined {
   return projectKey;
 }
 
-export function recordVisitForThread(ref: ScopedThreadRef, url: string, at?: number): void {
+/** Pass the tab's profile when known: Incognito visits stay out of history. */
+export function recordVisitForThread(
+  ref: ScopedThreadRef,
+  url: string,
+  options: { at?: number; profileId?: string | null | undefined } = {},
+): void {
+  if (options.profileId === INCOGNITO_BROWSER_PROFILE_ID) return;
   const threadKey = scopedThreadKey(ref);
   const projectKey = resolveThreadProjectKey(ref);
   const state = useBrowserHistoryStore.getState();
-  const visitAt = at ?? Date.now();
-  const connection = readPreparedConnection(ref.environmentId);
-  const environmentHostname = connection ? new URL(connection.httpBaseUrl).hostname : null;
+  const visitAt = options.at ?? Date.now();
+  const environmentHostname = readEnvironmentHostname(ref.environmentId);
   if (!projectKey) {
     useBrowserHistoryStore.setState({
       pendingVisitsByThreadKey: addPendingByThread(state.pendingVisitsByThreadKey, threadKey, {
@@ -439,8 +498,7 @@ function recordPreviewTitles(
   const state = useBrowserHistoryStore.getState();
   const projectKey = state.projectKeyByThreadKey[scopedThreadKey(ref)];
   if (!projectKey || !state.byProjectKey[projectKey]?.length) return;
-  const connection = readPreparedConnection(ref.environmentId);
-  const environmentHostname = connection ? new URL(connection.httpBaseUrl).hostname : null;
+  const environmentHostname = readEnvironmentHostname(ref.environmentId);
   const titleKey = (url: string) => {
     const normalized = normalizeHistoryUrl(url);
     return normalized ? titleLookupKey(normalized, environmentHostname) : null;
@@ -514,8 +572,7 @@ export function removeUrlForThread(ref: ScopedThreadRef, url: string): void {
 
 const EMPTY_HISTORY: ReadonlyArray<BrowserHistoryEntry> = [];
 
-function useThreadHistoryProjectKey(ref: ScopedThreadRef): string | null {
-  const threadKey = scopedThreadKey(ref);
+function useThreadProject(ref: ScopedThreadRef): Project | undefined {
   const shellProjectId = useQuietThreadShell(ref)?.projectId ?? null;
   const draftProjectKey = useComposerDraftStore((state) => {
     const draft = state.getDraftSessionByRef(ref);
@@ -524,15 +581,24 @@ function useThreadHistoryProjectKey(ref: ScopedThreadRef): string | null {
   const projectKey = shellProjectId
     ? scopedProjectKey(scopeProjectRef(ref.environmentId, shellProjectId))
     : draftProjectKey;
+  return useProjects().find(
+    (candidate) =>
+      scopedProjectKey(scopeProjectRef(candidate.environmentId, candidate.id)) === projectKey,
+  );
+}
+
+export function useThreadProjectRoot(ref: ScopedThreadRef): string | null {
+  return useThreadProject(ref)?.workspaceRoot ?? null;
+}
+
+export function useThreadHistoryProjectKey(ref: ScopedThreadRef): string | null {
+  const threadKey = scopedThreadKey(ref);
+  const project = useThreadProject(ref);
   const projects = useProjects();
   const settings = useClientSettings(selectProjectGroupingSettings);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const registered = useBrowserHistoryStore(
     (state) => state.projectKeyByThreadKey[threadKey] ?? null,
-  );
-  const project = projects.find(
-    (candidate) =>
-      scopedProjectKey(scopeProjectRef(candidate.environmentId, candidate.id)) === projectKey,
   );
   return project
     ? deriveHistoryProjectKey(project, projects, settings, primaryEnvironmentId)
