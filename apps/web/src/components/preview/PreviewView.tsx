@@ -1025,6 +1025,11 @@ export function PreviewView({
         onRefresh={handleRefresh}
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
+        suggestions={{
+          threadRef,
+          configuredUrls,
+          onOpen: (next) => void handleOpenServerUrl(next),
+        }}
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
         pin={
           tabId && url

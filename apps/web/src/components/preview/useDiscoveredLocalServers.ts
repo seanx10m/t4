@@ -12,21 +12,26 @@ export interface PreviewableServer extends DiscoveredLocalServer {
 }
 
 interface UseDiscoveredLocalServersInput {
-  environmentId: EnvironmentId;
+  /** Null subscribes to nothing. */
+  environmentId: EnvironmentId | null;
   configuredUrls?: ReadonlyArray<string> | undefined;
 }
 
 export function useDiscoveredLocalServers(
   input: UseDiscoveredLocalServersInput,
 ): ReadonlyArray<PreviewableServer> {
-  const scannerState = useDiscoveredPortsState(input.environmentId, input.configuredUrls);
+  const { environmentId } = input;
+  const scannerState = useDiscoveredPortsState(environmentId, input.configuredUrls);
 
   return mergeServers({
-    scanner: scannerState.servers.map((server) => ({
-      ...server,
-      url: resolveDiscoveredServerUrl(input.environmentId, server.url),
-      requestedUrl: server.url,
-    })),
+    scanner:
+      environmentId === null
+        ? []
+        : scannerState.servers.map((server) => ({
+            ...server,
+            url: resolveDiscoveredServerUrl(environmentId, server.url),
+            requestedUrl: server.url,
+          })),
     configuredUrls: input.configuredUrls ?? [],
     configuredUrlProbing: scannerState.configuredUrlProbing,
   });
