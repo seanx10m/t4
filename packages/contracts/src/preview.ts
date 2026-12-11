@@ -318,6 +318,8 @@ export const DiscoveredLocalServer = Schema.Struct({
   ),
   /** Started by the thread's agent. Older servers omit it. */
   agent: Schema.optionalKey(Schema.NullOr(Schema.Struct({ threadId: ThreadId }))),
+  /** t4 fork: absolute working directory of the listening process. Older servers omit it. */
+  cwd: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
 });
 export type DiscoveredLocalServer = typeof DiscoveredLocalServer.Type;
 
