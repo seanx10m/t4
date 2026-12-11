@@ -192,16 +192,16 @@ describe("useBrowserHistoryStore", () => {
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
     settle("http://a.test/", "Should not create");
     expect(useBrowserHistoryStore.getState().byProjectKey).toEqual({});
-    recordVisitForThread(threadRef, "http://a.test/#/settings", 1);
+    recordVisitForThread(threadRef, "http://a.test/#/settings", { at: 1 });
     settle("http://a.test/#/settings", "My App");
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.[0]?.title).toBe("My App");
   });
 
   it("titles a visit recorded after its page already settled", () => {
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://other.test/", 1);
+    recordVisitForThread(threadRef, "http://other.test/", { at: 1 });
     settle("http://a.test/", "My App");
-    recordVisitForThread(threadRef, "http://a.test/", 2);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 2 });
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.[0]).toMatchObject({
       url: "http://a.test/",
       title: "My App",
@@ -210,7 +210,7 @@ describe("useBrowserHistoryStore", () => {
 
   it("keeps the newest title when another tab shows the same url", () => {
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://a.test/", 1);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
     settle("http://a.test/", "Old", "tab_a");
     settle("http://a.test/", "Old", "tab_b");
     settle("http://a.test/", "New", "tab_a");
@@ -220,12 +220,24 @@ describe("useBrowserHistoryStore", () => {
   it("never titles history from an Incognito page, whichever settles first", () => {
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
     settle("http://a.test/", "Private A", "tab_incognito", threadRef, INCOGNITO_BROWSER_PROFILE_ID);
-    recordVisitForThread(threadRef, "http://a.test/", 1);
-    recordVisitForThread(threadRef, "http://b.test/", 2);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
+    recordVisitForThread(threadRef, "http://b.test/", { at: 2 });
     settle("http://b.test/", "Private B", "tab_incognito", threadRef, INCOGNITO_BROWSER_PROFILE_ID);
     expect(
       useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.map((entry) => entry.title),
     ).toEqual([undefined, undefined]);
+  });
+
+  it("keeps visits from an Incognito tab out of history", () => {
+    useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
+    recordVisitForThread(threadRef, "http://a.test/", {
+      at: 1,
+      profileId: INCOGNITO_BROWSER_PROFILE_ID,
+    });
+    recordVisitForThread(threadRef, "http://b.test/", { at: 2, profileId: "default" });
+    expect(
+      useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.map((entry) => entry.url),
+    ).toEqual(["http://b.test/"]);
   });
 
   it("keeps another thread's newer title when an unrelated tab settles", () => {
@@ -233,7 +245,7 @@ describe("useBrowserHistoryStore", () => {
     const store = useBrowserHistoryStore.getState();
     store.registerThreadProject(threadRef, "proj-a");
     store.registerThreadProject(otherThreadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://a.test/", 1);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
     settle("http://a.test/", "Old", "tab_a", threadRef);
     settle("http://a.test/", "New", "tab_a", otherThreadRef);
     settle("http://b.test/", "Unrelated", "tab_b", threadRef);
@@ -249,10 +261,10 @@ describe("useBrowserHistoryStore", () => {
     const store = useBrowserHistoryStore.getState();
     store.registerThreadProject(threadRef, "proj-a");
     store.registerThreadProject(otherThreadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://a.test/", 1);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
     settle("http://a.test/", "Old", "tab_a", threadRef);
     settle("http://a.test/", "New", "tab_a", otherThreadRef);
-    recordVisitForThread(threadRef, "http://b.test/", 2);
+    recordVisitForThread(threadRef, "http://b.test/", { at: 2 });
     expect(
       useBrowserHistoryStore
         .getState()
@@ -265,7 +277,7 @@ describe("useBrowserHistoryStore", () => {
     const store = useBrowserHistoryStore.getState();
     store.registerThreadProject(threadRef, "proj-a");
     store.registerThreadProject(otherThreadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://a.test/", 1);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
     settle("http://a.test/", "Old", "tab_a", threadRef);
     settle("http://a.test/", "New", "tab_a", otherThreadRef);
     // A resize or a list reconcile replaces the session without a new page load.
@@ -278,16 +290,16 @@ describe("useBrowserHistoryStore", () => {
     const store = useBrowserHistoryStore.getState();
     store.registerThreadProject(threadRef, "proj-a");
     store.registerThreadProject(otherThreadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://a.test/", 1);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
     settle("http://a.test/", "Old", "tab_a", threadRef);
     settle("http://a.test/", "New", "tab_a", otherThreadRef);
-    recordVisitForThread(threadRef, "http://a.test/", 2);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 2 });
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.[0]?.title).toBe("New");
   });
 
   it("sets a title against a settled url that differs from the stored one only by a trailing slash", () => {
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://a.test/community", 1);
+    recordVisitForThread(threadRef, "http://a.test/community", { at: 1 });
     settle("http://a.test/community/", "Community");
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.[0]).toMatchObject({
       url: "http://a.test/community",
@@ -295,7 +307,7 @@ describe("useBrowserHistoryStore", () => {
     });
 
     useBrowserHistoryStore.setState({ byProjectKey: {} });
-    recordVisitForThread(threadRef, "http://a.test/community/", 1);
+    recordVisitForThread(threadRef, "http://a.test/community/", { at: 1 });
     settle("http://a.test/community", "Community");
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.[0]).toMatchObject({
       url: "http://a.test/community/",
@@ -305,7 +317,7 @@ describe("useBrowserHistoryStore", () => {
 
   it("matches a requested localhost URL to the resolved environment host", () => {
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://localhost:5173/app", 1);
+    recordVisitForThread(threadRef, "http://localhost:5173/app", { at: 1 });
     readPreparedConnection.mockReturnValue({ httpBaseUrl: "http://192.168.64.2:3773" });
     settle("http://192.168.64.2:5173/app", "Local App");
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.[0]?.title).toBe("Local App");
@@ -314,16 +326,16 @@ describe("useBrowserHistoryStore", () => {
   it("deduplicates loopback aliases and the resolved environment host", () => {
     readPreparedConnection.mockReturnValue({ httpBaseUrl: "http://192.168.64.2:3773" });
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
-    recordVisitForThread(threadRef, "http://localhost:5173/app", 1);
-    recordVisitForThread(threadRef, "http://127.0.0.1:5173/app", 2);
-    recordVisitForThread(threadRef, "http://192.168.64.2:5173/app", 3);
+    recordVisitForThread(threadRef, "http://localhost:5173/app", { at: 1 });
+    recordVisitForThread(threadRef, "http://127.0.0.1:5173/app", { at: 2 });
+    recordVisitForThread(threadRef, "http://192.168.64.2:5173/app", { at: 3 });
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]).toEqual([
       { url: "http://localhost:5173/app", lastVisitedAt: 3 },
     ]);
 
     useBrowserHistoryStore.setState({ byProjectKey: {} });
-    recordVisitForThread(threadRef, "http://192.168.64.2:5173/app", 4);
-    recordVisitForThread(threadRef, "http://localhost:5173/app", 5);
+    recordVisitForThread(threadRef, "http://192.168.64.2:5173/app", { at: 4 });
+    recordVisitForThread(threadRef, "http://localhost:5173/app", { at: 5 });
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]).toEqual([
       { url: "http://localhost:5173/app", lastVisitedAt: 5 },
     ]);
@@ -345,7 +357,7 @@ describe("thread project resolution", () => {
     entities.projects = [repoProject];
     entities.shellProjectId = "project-1";
 
-    recordVisitForThread(threadRef, "http://localhost:5173/", 1);
+    recordVisitForThread(threadRef, "http://localhost:5173/", { at: 1 });
     settle("http://localhost:5173/", "Dev App");
 
     expect(useBrowserHistoryStore.getState().byProjectKey).toEqual({
@@ -363,7 +375,7 @@ describe("thread project resolution", () => {
         threadId: threadRef.threadId,
       });
 
-    recordVisitForThread(threadRef, "http://localhost:5173/", 1);
+    recordVisitForThread(threadRef, "http://localhost:5173/", { at: 1 });
 
     expect(useBrowserHistoryStore.getState().byProjectKey).toEqual({
       "env-1:/repo": [{ url: "http://localhost:5173/", lastVisitedAt: 1 }],
@@ -382,7 +394,7 @@ describe("thread project resolution", () => {
       };
     });
 
-    recordVisitForThread(threadRef, "http://localhost:5173/", 1);
+    recordVisitForThread(threadRef, "http://localhost:5173/", { at: 1 });
     expect(useBrowserHistoryStore.getState().projectKeyByThreadKey).toEqual({});
 
     settingsHydration.finish();
@@ -394,10 +406,10 @@ describe("thread project resolution", () => {
   });
 
   it("lands visits queued before the thread's project loaded with the next visit", () => {
-    recordVisitForThread(threadRef, "http://a.test/", 1);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
     entities.projects = [repoProject];
     entities.shellProjectId = "project-1";
-    recordVisitForThread(threadRef, "http://b.test/", 2);
+    recordVisitForThread(threadRef, "http://b.test/", { at: 2 });
 
     expect(
       useBrowserHistoryStore.getState().byProjectKey["env-1:/repo"]?.map((entry) => entry.url),
@@ -409,8 +421,8 @@ describe("pendingVisitsByThreadKey", () => {
   beforeEach(resetStores);
 
   it("queues a visit recorded before registration and drains it in order on registration", () => {
-    recordVisitForThread(threadRef, "http://a.test/", 1);
-    recordVisitForThread(threadRef, "http://b.test/", 2);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
+    recordVisitForThread(threadRef, "http://b.test/", { at: 2 });
     expect(useBrowserHistoryStore.getState().byProjectKey).toEqual({});
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
     expect(useBrowserHistoryStore.getState().byProjectKey["proj-a"]?.map((e) => e.url)).toEqual([
@@ -428,8 +440,8 @@ describe("pendingVisitsByThreadKey", () => {
       threadId: ThreadId.make("thread-2"),
     };
     useBrowserHistoryStore.getState().registerThreadProject(otherThreadRef, "proj-a");
-    recordVisitForThread(otherThreadRef, "http://newer.test/", 2000);
-    recordVisitForThread(threadRef, "http://older.test/", 1000);
+    recordVisitForThread(otherThreadRef, "http://newer.test/", { at: 2000 });
+    recordVisitForThread(threadRef, "http://older.test/", { at: 1000 });
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
 
     const entries = useBrowserHistoryStore.getState().byProjectKey["proj-a"];
@@ -442,7 +454,7 @@ describe("titles before registration", () => {
   beforeEach(resetStores);
 
   it("applies a settled page's title once the matching visit drains", () => {
-    recordVisitForThread(threadRef, "http://a.test/", 1);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
     settle("http://a.test/", "My App");
     expect(useBrowserHistoryStore.getState().byProjectKey).toEqual({});
 
@@ -454,10 +466,10 @@ describe("titles before registration", () => {
 
   it("keeps another thread's title when a queued visit to the same url drains", () => {
     const otherThreadRef = { ...threadRef, threadId: ThreadId.make("thread-2") };
-    recordVisitForThread(threadRef, "http://a.test/", 1);
+    recordVisitForThread(threadRef, "http://a.test/", { at: 1 });
     settle("http://a.test/", "Old", "tab_a", threadRef);
     useBrowserHistoryStore.getState().registerThreadProject(otherThreadRef, "proj-a");
-    recordVisitForThread(otherThreadRef, "http://a.test/", 2);
+    recordVisitForThread(otherThreadRef, "http://a.test/", { at: 2 });
     settle("http://a.test/", "New", "tab_a", otherThreadRef);
 
     useBrowserHistoryStore.getState().registerThreadProject(threadRef, "proj-a");
