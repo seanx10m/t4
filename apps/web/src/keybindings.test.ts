@@ -450,27 +450,33 @@ describe("model picker navigation helpers", () => {
 });
 
 describe("chat/editor shortcuts", () => {
-  it("toggles the thread panel by default without taking terminal keystrokes", () => {
+  it("binds chat chords by default without taking terminal keystrokes", () => {
     for (const platform of ["MacIntel", "Win32", "Linux"]) {
-      const input = event({
-        key: "b",
-        metaKey: platform === "MacIntel",
-        ctrlKey: platform !== "MacIntel",
-        shiftKey: true,
-      });
-      assert.strictEqual(
-        resolveShortcutCommand(input, DEFAULT_RESOLVED_KEYBINDINGS, {
-          platform,
-          context: { terminalFocus: false, editableFocus: true },
-        }),
-        "threadPanel.toggle",
-      );
-      assert.isNull(
-        resolveShortcutCommand(input, DEFAULT_RESOLVED_KEYBINDINGS, {
-          platform,
-          context: { terminalFocus: true },
-        }),
-      );
+      for (const { overrides, command } of [
+        { overrides: { key: "b", shiftKey: true }, command: "threadPanel.toggle" },
+        { overrides: { key: "1", code: "Digit1", altKey: true }, command: "thread.priority.1" },
+        { overrides: { key: "backspace", altKey: true }, command: "thread.priority.clear" },
+        { overrides: { key: "p", code: "KeyP", altKey: true }, command: "sidebar.filterByProject" },
+      ] as const) {
+        const input = event({
+          metaKey: platform === "MacIntel",
+          ctrlKey: platform !== "MacIntel",
+          ...overrides,
+        });
+        assert.strictEqual(
+          resolveShortcutCommand(input, DEFAULT_RESOLVED_KEYBINDINGS, {
+            platform,
+            context: { terminalFocus: false, editableFocus: true },
+          }),
+          command,
+        );
+        assert.isNull(
+          resolveShortcutCommand(input, DEFAULT_RESOLVED_KEYBINDINGS, {
+            platform,
+            context: { terminalFocus: true },
+          }),
+        );
+      }
     }
   });
 

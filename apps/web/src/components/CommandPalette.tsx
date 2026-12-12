@@ -68,6 +68,7 @@ import {
   CornerLeftUpIcon,
   DownloadIcon,
   FileSearchIcon,
+  FlagIcon,
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
@@ -97,6 +98,7 @@ import { previewBridge } from "./preview/previewBridge";
 import { useFeature } from "../state/features";
 import { canReadLatestAloud, readLatestAloud } from "../voice/readLatestCommand";
 import { requestThreadRename } from "./chat/threadRenameRequest";
+import { THREAD_PRIORITY_SHORTCUTS, threadPriorityLabel } from "./threadActionMenu.logic";
 import {
   useDeferredValue,
   useEffect,
@@ -484,6 +486,10 @@ function OpenCommandPaletteDialog(props: {
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const multiWindowEnabled = useClientSettings((settings) => settings.multiWindowEnabled);
+  const threadPrioritiesEnabled = useClientSettings((settings) => settings.threadPrioritiesEnabled);
+  const setThreadPriority = useOrchestrationCommand(threadEnvironment.setPriority, {
+    label: "thread set priority",
+  });
   const createProject = useAtomCommand(projectEnvironment.create, {
     reportFailure: false,
   });
@@ -1607,6 +1613,30 @@ function OpenCommandPaletteDialog(props: {
         requestThreadRename(threadRef);
       },
     });
+    if (threadPrioritiesEnabled) {
+      for (const { priority, command } of THREAD_PRIORITY_SHORTCUTS) {
+        if (priority === (activeThread.priority ?? null)) continue;
+        actionItems.push({
+          kind: "action",
+          value: `action:set-thread-priority-${priority ?? "none"}`,
+          searchTerms: ["priority", "urgent", priority === null ? "clear" : `p${priority}`],
+          title:
+            priority === null
+              ? gt("Clear thread priority")
+              : gt("Set thread priority to {priority}", {
+                  priority: threadPriorityLabel(priority),
+                }),
+          icon: <FlagIcon className={ITEM_ICON_CLASS} />,
+          shortcutCommand: command,
+          run: async () => {
+            await setThreadPriority({
+              environmentId: threadRef.environmentId,
+              input: { threadId: threadRef.threadId, priority },
+            });
+          },
+        });
+      }
+    }
   }
 
   if (activeThread !== null && canShareActiveThreadWithGuest) {

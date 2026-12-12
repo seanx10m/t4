@@ -200,9 +200,12 @@ through the pages you have visited, like a browser's back and forward buttons.
 [new-thread defaults](./thread-sidebar.md#start-a-thread). `chat.newWithoutProject`
 (`mod+alt+n`) starts a thread [without a project](./thread-sidebar.md#start-without-a-project).
 
-`sidebar.filterByProject` opens the sidebar's project filter. It has no default
-shortcut; assign one in **Settings → Keybindings**. A collapsed sidebar opens first.
-Press the shortcut again to close the filter.
+`sidebar.filterByProject` (`mod+alt+p`) opens the sidebar's project filter. A collapsed
+sidebar opens first. Press the shortcut again to close the filter.
+
+`thread.priority.0` through `thread.priority.3` (`mod+alt+0` through `mod+alt+3`) set the
+focused thread to P0 through P3, and `thread.priority.clear` (`mod+alt+backspace`) removes
+its priority. They run only while **Settings → Labs → Thread priorities** is on.
 
 ## Reserved shortcuts
 
