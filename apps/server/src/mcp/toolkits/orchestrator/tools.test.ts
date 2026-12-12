@@ -26,4 +26,16 @@ it("refuses a t3_thread_update whose fields do not fit its action", () => {
   expect(Exit.isSuccess(decode({ action: "rename", title: "New", environmentId: undefined }))).toBe(
     true,
   );
+  expect(Exit.isFailure(decode({ action: "add_tag" }))).toBe(true);
+  expect(Exit.isFailure(decode({ action: "remove_tag", title: "New", tag: "loop" }))).toBe(true);
+  expect(Exit.isSuccess(decode({ action: "add_tag", tag: "firstmate" }))).toBe(true);
+});
+
+it("tells models that tags are free-form and that the user's tag list colors them", () => {
+  // The schema drops a trimmed string's own description, so the tool text carries it.
+  const { description } = OrchestratorToolkit.tools.t3_thread_update;
+  expect(description).toMatch(/free-form/);
+  expect(description).toMatch(/Settings/);
+  expect(description).toMatch(/color/);
+  expect(description).toMatch(/gray/);
 });

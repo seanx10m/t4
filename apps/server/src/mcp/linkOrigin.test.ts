@@ -398,6 +398,69 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
     }),
   );
 
+  it.effect("tags and untags a thread by name, shows its tags, and keeps a link to its own", () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const users = yield* usersOwnThread;
+      const own = yield* launch(laptop, "The laptop's, to tag");
+      const setTag = (
+        scope: McpInvocationContext.McpInvocationScope,
+        threadId: ThreadId,
+        action: "add_tag" | "remove_tag",
+        tag: string,
+      ) => call(scope, "t3_thread_update", { threadId, action, tag });
+      const tagsOf = (result: McpSchema.CallToolResult) => {
+        assert.equal(result.isError, false, JSON.stringify(result.content));
+        return (result.structuredContent as { tags: ReadonlyArray<string> }).tags;
+      };
+
+      // Names are free-form; one not in anyone's catalog is still a tag.
+      assert.deepEqual(tagsOf(yield* setTag(laptop, own, "add_tag", "  firstmate ")), [
+        "firstmate",
+      ]);
+      assert.deepEqual(tagsOf(yield* setTag(laptop, own, "add_tag", "area: web")), [
+        "firstmate",
+        "area: web",
+      ]);
+      // Adding a tag it has changes nothing; removing one it lacks changes nothing either.
+      assert.deepEqual(tagsOf(yield* setTag(laptop, own, "add_tag", "firstmate")), [
+        "firstmate",
+        "area: web",
+      ]);
+      assert.deepEqual(tagsOf(yield* setTag(laptop, own, "remove_tag", "loop")), [
+        "firstmate",
+        "area: web",
+      ]);
+      assert.deepEqual(tagsOf(yield* setTag(laptop, own, "remove_tag", "firstmate")), [
+        "area: web",
+      ]);
+      assert.deepEqual((yield* projections.getThreadShell(own))?.tags, ["area: web"]);
+
+      // List and read show them, and say nothing for a thread without any.
+      const list = yield* call(claudeCode, "t3_thread_list", { projectId });
+      const listed = (
+        list.structuredContent as {
+          threads: ReadonlyArray<{ threadId: string; tags?: ReadonlyArray<string> }>;
+        }
+      ).threads;
+      assert.deepEqual(listed.find((thread) => thread.threadId === own)?.tags, ["area: web"]);
+      assert.equal(listed.find((thread) => thread.threadId === users)?.tags, undefined);
+      const read = yield* call(claudeCode, "t3_thread_read", { threadId: own });
+      assert.deepEqual(
+        (read.structuredContent as { thread: { tags?: ReadonlyArray<string> } }).thread.tags,
+        ["area: web"],
+      );
+
+      // A link is held to the threads it started, as for every other change.
+      assert.equal(
+        failureCode(yield* setTag(laptop, users, "add_tag", "design")),
+        "capability_denied",
+      );
+      assert.equal(failureCode(yield* setTag(desk, own, "add_tag", "design")), "capability_denied");
+      assert.equal((yield* projections.getThreadShell(users))?.tags, undefined);
+    }),
+  );
+
   it.effect("is not fenced when the link has full access, but still says where it came from", () =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
