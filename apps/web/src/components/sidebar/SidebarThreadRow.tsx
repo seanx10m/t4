@@ -1412,7 +1412,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               {multiline ? titleLineIcons : null}
               {pinIndicator}
               {priorityChip}
-              <ThreadTagChips chips={tagChips} />
+              <ThreadTagChips chips={tagChips} foldOnRowHover />
               {multiline ? null : terminalStatusIcon}
               {multiline ? null : issueBadge}
               {isRegeneratingTitle ? (
@@ -1611,14 +1611,18 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               {priorityChip}
               {props.projectDisplayName ? (
                 <span
-                  className={cn("min-w-8 flex-1 truncate font-normal text-secondary-label text-xs")}
+                  className={cn(
+                    "min-w-8 flex-1 truncate font-normal text-secondary-label text-xs",
+                    // The hover controls need the room, and the chips keep theirs.
+                    tagChips.length > 0 && "group-any-hover/sidebar-row:min-w-0",
+                  )}
                 >
                   {props.projectDisplayName}
                 </span>
               ) : (
                 <span className="flex-1" />
               )}
-              <ThreadTagChips chips={tagChips} />
+              <ThreadTagChips chips={tagChips} foldOnRowHover />
               {sortable?.isDragging ? (
                 dragDestination
               ) : (
