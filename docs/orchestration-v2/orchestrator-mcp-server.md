@@ -423,16 +423,21 @@ often leave a dev server running.
 ### `t3_thread_update`
 
 Updates metadata for the calling thread or any other thread in the environment.
-The typed actions are `rename`, which requires `title`, and `regenerate_title`,
-which rejects one. Pull request links go through the separate
-`link_pull_request` and `unlink_pull_request` tools. Branch and workspace
-changes are outside this tool.
+The typed actions are `rename`, which requires `title`, `regenerate_title`,
+which rejects one, and `add_tag` and `remove_tag`, which require `tag`. A tag is
+free-form single-line text matched by exact spelling and case. A name that
+matches a tag in the user's catalog (Settings, Threads, Tags) shows in that
+tag's color, and any other name shows gray. Adding a tag the thread has, or
+removing one it lacks, changes nothing. Pull request links go through the
+separate `link_pull_request` and `unlink_pull_request` tools. Branch and
+workspace changes are outside this tool.
 
 The result includes the command ID and durable event sequence together with the
-resultant title, title-regeneration marker, and linked pull request. Reusing a
-`clientRequestId` for the same action and thread replays the same command
-receipt. Thread list and read results expose the linked pull request, and thread
-detail also exposes an in-flight title regeneration.
+resultant title, title-regeneration marker, linked pull request, and tags.
+Reusing a `clientRequestId` for the same action and thread replays the same
+command receipt. Thread list and read results expose the linked pull request and
+the thread's tags, and thread detail also exposes an in-flight title
+regeneration.
 
 ### `t3_thread_send`
 

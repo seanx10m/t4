@@ -35,6 +35,7 @@ import {
   type EnvironmentMachineKind,
   type ScopedThreadRef,
   type ThreadPriority,
+  type ThreadTagDefinition,
 } from "@t3tools/contracts";
 
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -134,6 +135,11 @@ import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
 import { ThreadPriorityChip, ThreadPriorityOutline } from "./ThreadPriorityChip";
+import { ThreadTagChips } from "./ThreadTagChips";
+import {
+  resolveThreadTagChips,
+  type ThreadTagChip as ThreadTagChipValue,
+} from "@t3tools/client-runtime/state/thread-tags";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -633,6 +639,8 @@ type SidebarThreadRowProps = {
   onUnpin: (threadRef: ScopedThreadRef) => void;
   prioritiesEnabled: boolean;
   onSetPriority: (threadRef: ScopedThreadRef, priority: ThreadPriority | null) => void;
+  /** The thread's environment catalog while thread tags are on there; null leaves tag chips out. */
+  tagCatalog: ReadonlyArray<ThreadTagDefinition> | null;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
 };
@@ -678,6 +686,8 @@ function ThreadRenameInput(props: {
     />
   );
 }
+
+const NO_TAG_CHIPS: ReadonlyArray<ThreadTagChipValue> = [];
 
 const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
   const gt = useGT();
@@ -1057,10 +1067,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       </span>
     ) : null;
 
+  const tagChips =
+    props.tagCatalog === null ? NO_TAG_CHIPS : resolveThreadTagChips(thread.tags, props.tagCatalog);
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
     statusLabel: topStatus?.label ?? null,
     projectDisplayName: props.projectDisplayName,
+    tagsLabel:
+      tagChips.length === 0
+        ? null
+        : gt("Tags: {tags}", { tags: tagChips.map((chip) => chip.name).join(", ") }),
     isActive: props.isActive,
   });
 
@@ -1396,6 +1412,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               {multiline ? titleLineIcons : null}
               {pinIndicator}
               {priorityChip}
+              <ThreadTagChips chips={tagChips} foldOnRowHover />
               {multiline ? null : terminalStatusIcon}
               {multiline ? null : issueBadge}
               {isRegeneratingTitle ? (
@@ -1594,13 +1611,18 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               {priorityChip}
               {props.projectDisplayName ? (
                 <span
-                  className={cn("min-w-0 flex-1 truncate font-normal text-secondary-label text-xs")}
+                  className={cn(
+                    "min-w-8 flex-1 truncate font-normal text-secondary-label text-xs",
+                    // The hover controls need the room, and the chips keep theirs.
+                    tagChips.length > 0 && "group-any-hover/sidebar-row:min-w-0",
+                  )}
                 >
                   {props.projectDisplayName}
                 </span>
               ) : (
                 <span className="flex-1" />
               )}
+              <ThreadTagChips chips={tagChips} foldOnRowHover />
               {sortable?.isDragging ? (
                 dragDestination
               ) : (

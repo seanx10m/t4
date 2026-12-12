@@ -2,6 +2,7 @@ import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+import { threadMatchesTagFilter } from "@t3tools/client-runtime/state/thread-tags";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
@@ -78,10 +79,14 @@ export function resolveSidebarRowAccessibility(input: {
   readonly title: string;
   readonly statusLabel: string | null;
   readonly projectDisplayName: string | null;
+  /** The row's tags as one resolved phrase, such as "Tags: design, spike". */
+  readonly tagsLabel?: string | null;
   readonly isActive: boolean;
 }): { readonly label: string; readonly current: "page" | undefined } {
   return {
-    label: [input.title, input.statusLabel, input.projectDisplayName].filter(Boolean).join(", "),
+    label: [input.title, input.statusLabel, input.projectDisplayName, input.tagsLabel]
+      .filter(Boolean)
+      .join(", "),
     current: input.isActive ? "page" : undefined,
   };
 }
@@ -590,11 +595,14 @@ export async function deleteSelectedThreadEntries<
 export function filterSidebarV2VisibleThreads<
   T extends Pick<SidebarThreadSummary, "archivedAt" | "environmentId" | "id" | "lineage"> & {
     projectId: string;
+    tags?: ReadonlyArray<string> | undefined;
   },
 >(
   threads: readonly T[],
   scopedProjectKeys: ReadonlySet<string> | null,
   delegatedUnderParent: ReadonlySet<string>,
+  /** A thread stays when it has any of these tags; both filters must pass. */
+  tagFilter: ReadonlyArray<string> = NO_TAG_FILTER,
 ): T[] {
   return threads.filter(
     (thread) =>
@@ -605,9 +613,12 @@ export function filterSidebarV2VisibleThreads<
         delegatedUnderParent,
       ) &&
       (scopedProjectKeys === null ||
-        scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
+        scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)) &&
+      threadMatchesTagFilter(thread.tags, tagFilter),
   );
 }
+
+const NO_TAG_FILTER: ReadonlyArray<string> = [];
 
 export function buildBulkTitleRegenerationContextMenuItem(input: {
   supportedCount: number;

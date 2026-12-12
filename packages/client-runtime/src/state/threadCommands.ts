@@ -51,6 +51,7 @@ import {
   reorderActiveThread,
   setThreadAutoSettle,
   setThreadPriority,
+  setThreadTag,
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -250,6 +251,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     setPriority: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-priority",
       execute: setThreadPriority,
+      scheduler,
+      concurrency,
+    }),
+    setTag: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-tag",
+      execute: setThreadTag,
       scheduler,
       concurrency,
     }),
@@ -566,6 +573,15 @@ export function createThreadEnvironmentAtoms<R, E>(
       ...thread,
       priority: input.priority,
     })),
+    setTag: optimistic.wrap(commands.setTag, (thread, input) => {
+      const current = thread.tags ?? [];
+      const present = current.includes(input.tag);
+      if (present === input.tagged) return thread;
+      return {
+        ...thread,
+        tags: input.tagged ? [...current, input.tag] : current.filter((tag) => tag !== input.tag),
+      };
+    }),
     reorderPin: optimistic.wrap(commands.reorderPin, (thread, input) => ({
       ...thread,
       pinOrderKey: input.orderKey,

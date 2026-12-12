@@ -81,6 +81,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   ShieldCheckIcon,
+  TagIcon,
   MonitorIcon,
   AppWindowIcon,
   PinIcon,
@@ -98,6 +99,7 @@ import { previewBridge } from "./preview/previewBridge";
 import { useFeature } from "../state/features";
 import { canReadLatestAloud, readLatestAloud } from "../voice/readLatestCommand";
 import { requestThreadRename } from "./chat/threadRenameRequest";
+import { useThreadTagCatalog } from "../state/threadTags";
 import { THREAD_PRIORITY_SHORTCUTS, threadPriorityLabel } from "./threadActionMenu.logic";
 import {
   useDeferredValue,
@@ -490,6 +492,9 @@ function OpenCommandPaletteDialog(props: {
   const setThreadPriority = useOrchestrationCommand(threadEnvironment.setPriority, {
     label: "thread set priority",
   });
+  const setThreadTag = useOrchestrationCommand(threadEnvironment.setTag, {
+    label: "thread set tag",
+  });
   const createProject = useAtomCommand(projectEnvironment.create, {
     reportFailure: false,
   });
@@ -531,6 +536,7 @@ function OpenCommandPaletteDialog(props: {
         ? scopeThreadRef(activeThread.environmentId, activeThread.id)
         : null;
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(referenceThreadRef);
+  const activeThreadTagCatalog = useThreadTagCatalog(activeThread?.environmentId ?? null);
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -1632,6 +1638,34 @@ function OpenCommandPaletteDialog(props: {
             await setThreadPriority({
               environmentId: threadRef.environmentId,
               input: { threadId: threadRef.threadId, priority },
+            });
+          },
+        });
+      }
+    }
+    if (activeThreadTagCatalog !== null) {
+      // Catalog tags first, then tags only this thread holds, so a stray one can still be removed.
+      const held = activeThread.tags ?? [];
+      const names = [
+        ...activeThreadTagCatalog.map((definition) => definition.name),
+        ...held.filter(
+          (tag) => !activeThreadTagCatalog.some((definition) => definition.name === tag),
+        ),
+      ];
+      for (const name of names) {
+        const tagged = held.includes(name);
+        actionItems.push({
+          kind: "action",
+          value: `action:${tagged ? "remove" : "add"}-thread-tag:${name}`,
+          searchTerms: ["tag", "tags", "label", name],
+          title: tagged
+            ? gt("Remove tag: {tag}", { tag: name })
+            : gt("Add tag: {tag}", { tag: name }),
+          icon: <TagIcon className={ITEM_ICON_CLASS} />,
+          run: async () => {
+            await setThreadTag({
+              environmentId: threadRef.environmentId,
+              input: { threadId: threadRef.threadId, tag: name, tagged: !tagged },
             });
           },
         });

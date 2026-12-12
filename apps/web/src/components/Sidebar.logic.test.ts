@@ -7,6 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import {
+  filterSidebarV2VisibleThreads,
   shouldCreateNewThreadInCurrentProject,
   deleteSelectedThreadEntries,
   getFallbackThreadIdAfterDelete,
@@ -1537,7 +1538,12 @@ describe("resolveSidebarRouteReveal", () => {
         delegatedUnderParent: new Set(),
         findThread,
       }),
-    ).toEqual({ pendingKey: hiddenKey, widensScope: true });
+    ).toEqual({
+      pendingKey: hiddenKey,
+      widensScope: true,
+      widensProjectScope: true,
+      widensTagFilter: false,
+    });
   });
 
   it("never widens for a thread whose reveal already completed", () => {
@@ -1552,7 +1558,12 @@ describe("resolveSidebarRouteReveal", () => {
         delegatedUnderParent: new Set(),
         findThread,
       }),
-    ).toEqual({ pendingKey: null, widensScope: false });
+    ).toEqual({
+      pendingKey: null,
+      widensScope: false,
+      widensProjectScope: false,
+      widensTagFilter: false,
+    });
   });
 
   it("widens again for a thread reopened before the thread between them listed its row", () => {
@@ -1570,7 +1581,12 @@ describe("resolveSidebarRouteReveal", () => {
         findThread,
       });
     resolve("environment-test:unlisted");
-    expect(resolve(hiddenKey)).toEqual({ pendingKey: hiddenKey, widensScope: true });
+    expect(resolve(hiddenKey)).toEqual({
+      pendingKey: hiddenKey,
+      widensScope: true,
+      widensProjectScope: true,
+      widensTagFilter: false,
+    });
   });
 
   it("holds a pending reveal without widening while searching", () => {
@@ -1584,7 +1600,81 @@ describe("resolveSidebarRouteReveal", () => {
         delegatedUnderParent: new Set(),
         findThread,
       }),
-    ).toEqual({ pendingKey: hiddenKey, widensScope: false });
+    ).toEqual({
+      pendingKey: hiddenKey,
+      widensScope: false,
+      widensProjectScope: false,
+      widensTagFilter: false,
+    });
+  });
+});
+
+describe("resolveSidebarRouteReveal with a tag filter", () => {
+  const tagged = makeThreadFixture({ tags: ["design"] });
+  const key = "environment-test:thread-test";
+  const reveal = () => ({ observedKey: "environment-test:other", pendingKey: null });
+  const resolve = (input: {
+    scopedProjectKeys: ReadonlySet<string> | null;
+    tagFilter: ReadonlyArray<string>;
+  }) =>
+    resolveSidebarRouteReveal({
+      reveal: reveal(),
+      routeKey: key,
+      routeKeyInPlace: false,
+      isSearching: false,
+      delegatedUnderParent: new Set(),
+      findThread: (candidate) => (candidate === key ? tagged : undefined),
+      ...input,
+    });
+
+  it("widens only the tag filter for a thread the tags hide", () => {
+    expect(resolve({ scopedProjectKeys: null, tagFilter: ["spike"] })).toMatchObject({
+      widensScope: true,
+      widensProjectScope: false,
+      widensTagFilter: true,
+    });
+  });
+
+  it("widens only the project scope when the tag filter already matches", () => {
+    expect(
+      resolve({
+        scopedProjectKeys: new Set(["environment-test:project-scoped"]),
+        tagFilter: ["design"],
+      }),
+    ).toMatchObject({ widensScope: true, widensProjectScope: true, widensTagFilter: false });
+  });
+
+  it("leaves a matching thread alone", () => {
+    expect(resolve({ scopedProjectKeys: null, tagFilter: ["design", "spike"] })).toMatchObject({
+      widensScope: false,
+    });
+  });
+});
+
+describe("filterSidebarV2VisibleThreads tag filter", () => {
+  const withTags = (id: string, tags?: ReadonlyArray<string>) =>
+    makeThreadFixture({ id: ThreadId.make(id), ...(tags === undefined ? {} : { tags }) });
+  const threads = [
+    withTags("a", ["design", "loop"]),
+    withTags("b", ["spike"]),
+    withTags("c"),
+    withTags("d", ["design"]),
+  ];
+  const ids = (tagFilter?: ReadonlyArray<string>, scoped: ReadonlySet<string> | null = null) =>
+    filterSidebarV2VisibleThreads(threads, scoped, new Set(), tagFilter).map((thread) => thread.id);
+
+  it("keeps threads with any selected tag and every thread when none is selected", () => {
+    expect(ids()).toEqual(["a", "b", "c", "d"]);
+    expect(ids(["design"])).toEqual(["a", "d"]);
+    expect(ids(["spike", "loop"])).toEqual(["a", "b"]);
+    expect(ids(["firstmate"])).toEqual([]);
+  });
+
+  it("requires the project scope as well as a tag", () => {
+    expect(ids(["design"], new Set(["no-such:project"]))).toEqual([]);
+    expect(
+      ids(["design"], new Set([`${threads[0]!.environmentId}:${threads[0]!.projectId}`])),
+    ).toEqual(["a", "d"]);
   });
 });
 

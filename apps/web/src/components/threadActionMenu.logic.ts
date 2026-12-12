@@ -1,4 +1,9 @@
-import type { ContextMenuItem, KeybindingCommand, ThreadPriority } from "@t3tools/contracts";
+import type {
+  ContextMenuItem,
+  KeybindingCommand,
+  ThreadPriority,
+  ThreadTagDefinition,
+} from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
 
@@ -14,6 +19,9 @@ export type ThreadActionMenuId =
   | "unpin"
   | "priority"
   | `priority:${ThreadPriority | "none"}`
+  | "tags"
+  | `tag:${string}`
+  | "tag-settings"
   | "settle"
   | "unsettle"
   | "auto-settle"
@@ -55,6 +63,17 @@ export function threadPriorityFromMenuId(
   id: `priority:${ThreadPriority | "none"}`,
 ): ThreadPriority | null {
   return THREAD_PRIORITIES.find((priority) => id === `priority:${priority}`) ?? null;
+}
+
+const TAG_MENU_ID_PREFIX = "tag:";
+
+export function threadTagMenuId(tag: string): `tag:${string}` {
+  return `${TAG_MENU_ID_PREFIX}${tag}`;
+}
+
+/** The tag a Tags submenu item names. Tags can hold colons, so only the prefix is cut. */
+export function threadTagFromMenuId(id: ThreadActionMenuId): string | null {
+  return id.startsWith(TAG_MENU_ID_PREFIX) ? id.slice(TAG_MENU_ID_PREFIX.length) : null;
 }
 
 export type DraftActionMenuId =
@@ -131,6 +150,13 @@ export interface ThreadActionMenuState {
   readonly isPinned: boolean;
   /** Undefined while the Labs toggle is off, so the menu leaves priority out. */
   readonly priority?: ThreadPriority | null | undefined;
+  /** Undefined while the Labs toggle is off, so the menu leaves tags out. */
+  readonly tags?:
+    | {
+        readonly catalog: ReadonlyArray<ThreadTagDefinition>;
+        readonly held: ReadonlyArray<string>;
+      }
+    | undefined;
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
   readonly isSnoozed: boolean;
@@ -166,6 +192,15 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "copy-thread",
     "copy-thread-id",
   ].includes(action);
+}
+
+/** Catalog tags in catalog order, then tags the thread holds that the catalog does not list, so they can be removed. */
+function threadTagMenuNames(tags: {
+  readonly catalog: ReadonlyArray<ThreadTagDefinition>;
+  readonly held: ReadonlyArray<string>;
+}): ReadonlyArray<string> {
+  const listed = tags.catalog.map((definition) => definition.name);
+  return [...listed, ...tags.held.filter((name) => !listed.includes(name))];
 }
 
 export function buildThreadActionMenuItems(
@@ -204,6 +239,28 @@ export function buildThreadActionMenuItems(
               label: level === null ? resolve(msg("None")) : threadPriorityLabel(level),
               checked: level === state.priority,
             })),
+          },
+        ]),
+    ...(state.tags === undefined
+      ? []
+      : [
+          {
+            id: "tags" as const,
+            label: resolve(msg("Tags")),
+            icon: "tag",
+            children: [
+              ...threadTagMenuNames(state.tags).map((name) => ({
+                id: threadTagMenuId(name),
+                label: name,
+                checked: state.tags!.held.includes(name),
+              })),
+              {
+                id: "tag-settings" as const,
+                label: resolve(msg("Edit tags…")),
+                icon: "settings",
+                separatorBefore: true,
+              },
+            ],
           },
         ]),
     ...(state.supports.settlement

@@ -75,6 +75,8 @@ export interface SettingsSearchItem {
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
+  /** Shown only while some environment has thread tags on, since the tag editor is hidden otherwise. */
+  readonly requiresThreadTags?: boolean;
 }
 
 export interface SettingsSearchAvailability {
@@ -85,6 +87,7 @@ export interface SettingsSearchAvailability {
   readonly canManageLocalBackend: boolean;
   readonly isWslSettingsRowVisible: boolean;
   readonly hasThreadAutoSettlement: boolean;
+  readonly hasThreadTagsEnabled?: boolean;
   readonly managedTunnelActive?: boolean;
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
@@ -519,6 +522,23 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Thread priorities"),
     to: "/settings/labs",
     searchTerms: [msg("beta priority p0 p1 p2 p3 urgent important triage flag color chip outline")],
+  },
+  {
+    id: "thread-tags-beta",
+    title: msg("Thread tags"),
+    to: "/settings/labs",
+    searchTerms: [
+      msg("beta labs tag tags label colors chips design spike sidebar filter organize"),
+    ],
+  },
+  {
+    id: "thread-tags",
+    title: msg("Your tags"),
+    to: "/settings/threads",
+    requiresThreadTags: true,
+    environmentOnly: true,
+    scope: "environment-defaults",
+    searchTerms: [msg("thread tags labels colors chips design spike add delete reorder catalog")],
   },
   {
     id: "markdown-comments",
@@ -1670,6 +1690,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.primaryEnvironmentOnly || availability.hasPrimaryEnvironment === true) &&
       (!item.wslAvailableOnly || availability.isWslSettingsRowVisible) &&
       (!item.requiresThreadAutoSettlement || availability.hasThreadAutoSettlement) &&
+      (!item.requiresThreadTags || availability.hasThreadTagsEnabled === true) &&
       (!item.managedTunnelOnly || availability.managedTunnelActive === true) &&
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
       (!item.fastWorktreeCheckoutOnly ||

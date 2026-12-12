@@ -73,25 +73,44 @@ type RevealableThread = Parameters<typeof filterSidebarV2VisibleThreads>[0][numb
 
 // Render records the route before deciding, so the first render of a new route
 // already widens the scope. Only a route reveal widens: the once-per-mount
-// scroll never changes a scope the user chose.
+// scroll never changes a scope the user chose. Each filter widens on its own, so
+// a thread the tag filter hides does not also drop the project scope.
 export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
   readonly reveal: SidebarRouteReveal;
   readonly routeKey: string | null;
   readonly routeKeyInPlace: boolean;
   readonly isSearching: boolean;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
+  readonly tagFilter?: ReadonlyArray<string>;
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly findThread: (key: string) => T | undefined;
-}): { readonly pendingKey: string | null; readonly widensScope: boolean } {
+}): {
+  readonly pendingKey: string | null;
+  readonly widensScope: boolean;
+  readonly widensProjectScope: boolean;
+  readonly widensTagFilter: boolean;
+} {
   const { reveal, routeKey, isSearching, scopedProjectKeys, delegatedUnderParent, findThread } =
     input;
+  const tagFilter = input.tagFilter ?? [];
   const pendingKey = pendingSidebarRouteReveal(reveal, routeKey, input.routeKeyInPlace);
   // Search results replace the thread list; the reveal waits for it to return.
   const thread = pendingKey === null || isSearching ? undefined : findThread(pendingKey);
-  const widensScope =
+  const listed =
     thread !== undefined &&
-    scopedProjectKeys !== null &&
-    filterSidebarV2VisibleThreads([thread], scopedProjectKeys, delegatedUnderParent).length === 0 &&
     filterSidebarV2VisibleThreads([thread], null, delegatedUnderParent).length === 1;
-  return { pendingKey, widensScope };
+  const widensProjectScope =
+    listed &&
+    scopedProjectKeys !== null &&
+    filterSidebarV2VisibleThreads([thread], scopedProjectKeys, delegatedUnderParent).length === 0;
+  const widensTagFilter =
+    listed &&
+    tagFilter.length > 0 &&
+    filterSidebarV2VisibleThreads([thread], null, delegatedUnderParent, tagFilter).length === 0;
+  return {
+    pendingKey,
+    widensScope: widensProjectScope || widensTagFilter,
+    widensProjectScope,
+    widensTagFilter,
+  };
 }

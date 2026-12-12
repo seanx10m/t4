@@ -59,11 +59,16 @@ function commandId(input: {
   );
 }
 
+type MetadataUpdateCommand = Extract<
+  OrchestrationV2Command,
+  { readonly type: "thread.metadata.update" | "thread.tag.set" }
+>;
+
 function metadataCommand(input: {
   readonly commandId: CommandId;
   readonly threadId: ThreadId;
   readonly update: ThreadMetadataMcpUpdateInput;
-}): Extract<OrchestrationV2Command, { readonly type: "thread.metadata.update" }> {
+}): MetadataUpdateCommand {
   switch (input.update.action) {
     case "rename":
       return {
@@ -79,7 +84,21 @@ function metadataCommand(input: {
         threadId: input.threadId,
         regenerateTitle: true,
       };
+    case "add_tag":
+    case "remove_tag":
+      return {
+        type: "thread.tag.set",
+        commandId: input.commandId,
+        threadId: input.threadId,
+        tag: input.update.tag!,
+        tagged: input.update.action === "add_tag",
+      };
   }
+}
+
+/** The event a command's result thread rides on. */
+function resultEventType(command: MetadataUpdateCommand) {
+  return command.type === "thread.tag.set" ? "thread.tags-updated" : "thread.metadata-updated";
 }
 
 function resultFromThread(input: {
@@ -88,7 +107,7 @@ function resultFromThread(input: {
   readonly sequence: number;
   readonly thread: Pick<
     OrchestrationV2AppThread,
-    "id" | "title" | "titleRegeneration" | "linkedPullRequest" | "updatedAt"
+    "id" | "title" | "titleRegeneration" | "linkedPullRequest" | "updatedAt" | "tags"
   >;
 }): ThreadMetadataMcpUpdateResult {
   return {
@@ -105,6 +124,7 @@ function resultFromThread(input: {
             startedAt: DateTime.formatIso(input.thread.titleRegeneration.startedAt),
           },
     linkedPullRequest: input.thread.linkedPullRequest ?? null,
+    tags: input.thread.tags ?? [],
     updatedAt: DateTime.formatIso(input.thread.updatedAt),
   };
 }
@@ -157,14 +177,13 @@ const make = Effect.gen(function* () {
       action: input.action,
       requestKey,
     });
+    const command = metadataCommand({
+      commandId: updateCommandId,
+      threadId,
+      update: input,
+    });
     const dispatched = yield* threadManagement
-      .dispatch(
-        metadataCommand({
-          commandId: updateCommandId,
-          threadId,
-          update: input,
-        }),
-      )
+      .dispatch(command)
       .pipe(
         Effect.mapError((error) =>
           failure(
@@ -173,13 +192,13 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
-    const metadataEvent = dispatched.storedEvents.find(
-      (stored) => stored.event.type === "thread.metadata-updated",
-    );
+    const resultType = resultEventType(command);
+    const resultEvent = dispatched.storedEvents.find((stored) => stored.event.type === resultType);
     // Retries may find stored events compacted away; answer from the projection.
     const thread =
-      metadataEvent?.event.type === "thread.metadata-updated"
-        ? metadataEvent.event.payload
+      resultEvent?.event.type === "thread.metadata-updated" ||
+      resultEvent?.event.type === "thread.tags-updated"
+        ? resultEvent.event.payload
         : yield* threadManagement
             .getThreadShell(threadId)
             .pipe(Effect.mapError((error) => failure("orchestration_error", errorMessage(error))));
