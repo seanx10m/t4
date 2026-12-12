@@ -28,6 +28,7 @@ import {
   type ThreadId,
   type ThreadEnvMode,
   type ThreadPriority,
+  type ThreadTag,
   type UploadChatAttachment,
   type GuestMessageId,
 } from "@t3tools/contracts";
@@ -118,6 +119,11 @@ export type UnpinThreadInput = ThreadCommandInput;
 
 export interface SetThreadPriorityInput extends ThreadCommandInput {
   readonly priority: ThreadPriority | null;
+}
+
+export interface SetThreadTagInput extends ThreadCommandInput {
+  readonly tag: ThreadTag;
+  readonly tagged: boolean;
 }
 
 export interface ReorderPinnedThreadInput extends ThreadCommandInput {
@@ -614,6 +620,18 @@ export const setThreadPriority = Effect.fn("EnvironmentCommands.setThreadPriorit
     commandId: yield* allocateCommandId(input),
     threadId: input.threadId,
     priority: input.priority,
+  });
+});
+
+export const setThreadTag = Effect.fn("EnvironmentCommands.setThreadTag")(function* (
+  input: SetThreadTagInput,
+) {
+  return yield* dispatch({
+    type: "thread.tag.set",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    tag: input.tag,
+    tagged: input.tagged,
   });
 });
 

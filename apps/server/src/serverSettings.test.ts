@@ -450,6 +450,40 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("replaces the thread tag catalog on update and drops a bad hand-edited entry", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(
+        config.settingsPath,
+        JSON.stringify({
+          threadTagsEnabled: true,
+          threadTagCatalog: [
+            { name: "design", color: "violet" },
+            { name: "spike", color: "chartreuse" },
+            { name: "loop", color: "teal" },
+          ],
+        }),
+      );
+
+      const loaded = yield* service.getSettings;
+      assert.deepEqual(loaded.threadTagCatalog, [
+        { name: "design", color: "violet" },
+        { name: "loop", color: "teal" },
+      ]);
+
+      // Deleting a tag sends a shorter list; it must not merge with the longer saved one.
+      const next = yield* service.updateSettings({
+        threadTagCatalog: [{ name: "loop", color: "green" }],
+      });
+      assert.deepEqual(next.threadTagCatalog, [{ name: "loop", color: "green" }]);
+      assert.strictEqual(next.threadTagsEnabled, true);
+      const onDisk = JSON.parse(yield* fs.readFileString(config.settingsPath));
+      assert.deepEqual(onDisk.threadTagCatalog, [{ name: "loop", color: "green" }]);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("keeps an external settings edit that the watcher has not reloaded yet", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

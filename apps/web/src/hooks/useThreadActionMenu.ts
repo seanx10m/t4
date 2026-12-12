@@ -22,6 +22,7 @@ import {
   buildThreadActionMenuItems,
   threadActionRequiresOperate,
   threadPriorityFromMenuId,
+  threadTagFromMenuId,
   type ThreadActionMenuId,
 } from "../components/threadActionMenu.logic";
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
@@ -39,6 +40,7 @@ import {
   useProjects,
 } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { readThreadTagCatalog } from "../state/threadTags";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import {
@@ -89,6 +91,7 @@ export function useThreadActionMenu(input: {
     confirmAndUnpinThread,
     setThreadAutoSettle,
     setThreadPriority,
+    setThreadTag,
     archiveThread,
     deleteThread,
     markThreadUnread,
@@ -141,6 +144,7 @@ export function useThreadActionMenu(input: {
       };
       const isRegeneratingTitle = thread.titleRegeneration != null;
       const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId);
+      const tagCatalog = readThreadTagCatalog(threadRef.environmentId);
       const items = buildThreadActionMenuItems({
         canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
         canFind: onFind !== undefined,
@@ -148,6 +152,7 @@ export function useThreadActionMenu(input: {
         projectFilter: null,
         isPinned: thread.pinnedAt != null,
         ...(threadPrioritiesEnabled ? { priority: thread.priority ?? null } : {}),
+        ...(tagCatalog === null ? {} : { tags: { catalog: tagCatalog, held: thread.tags ?? [] } }),
         isSettled: supports.settlement && thread.settledOverride === "settled",
         autoSettleEnabled: thread.autoSettleDisabledAt == null,
         isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
@@ -198,6 +203,13 @@ export function useThreadActionMenu(input: {
           failureToast(title, squashAtomCommandFailure(result));
         }
       };
+      const menuTag = threadTagFromMenuId(action);
+      if (menuTag !== null) {
+        await reportFailure(m(msg("Failed to update tags")), () =>
+          setThreadTag(threadRef, menuTag, !(thread.tags ?? []).includes(menuTag)),
+        );
+        return;
+      }
       switch (action) {
         case "find":
           onFind?.(threadRef);
@@ -259,6 +271,9 @@ export function useThreadActionMenu(input: {
           await reportFailure(m(msg("Failed to set priority")), () =>
             setThreadPriority(threadRef, threadPriorityFromMenuId(action)),
           );
+          return;
+        case "tag-settings":
+          void router.navigate({ to: "/settings/threads", hash: "thread-tags" });
           return;
         case "auto-settle:enabled":
         case "auto-settle:disabled":

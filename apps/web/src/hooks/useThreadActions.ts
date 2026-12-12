@@ -16,6 +16,7 @@ import {
   type ScopedThreadRef,
   ThreadId,
   type ThreadPriority,
+  type ThreadTag,
   sessionGrantsScope,
 } from "@t3tools/contracts";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
@@ -327,6 +328,9 @@ export function useThreadActions() {
     reportFailure: false,
   });
   const setThreadPriorityMutation = useOrchestrationCommand(threadEnvironment.setPriority, {
+    reportFailure: false,
+  });
+  const setThreadTagMutation = useOrchestrationCommand(threadEnvironment.setTag, {
     reportFailure: false,
   });
   const reorderPinnedThreadMutation = useOrchestrationCommand(threadEnvironment.reorderPin, {
@@ -786,6 +790,12 @@ export function useThreadActions() {
       input: { threadId: target.threadId, priority },
     });
 
+  const setThreadTag = (target: ScopedThreadRef, tag: ThreadTag, tagged: boolean) =>
+    setThreadTagMutation({
+      environmentId: target.environmentId,
+      input: { threadId: target.threadId, tag, tagged },
+    });
+
   const sendPin = async (target: ScopedThreadRef, opts: { orderKey?: string } = {}) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
@@ -1072,6 +1082,7 @@ export function useThreadActions() {
     markThreadUnread,
     setThreadAutoSettle,
     setThreadPriority,
+    setThreadTag,
     turnThreadIntoProject: (target: ScopedThreadRef) =>
       createProjectFromThread({
         environmentId: target.environmentId,

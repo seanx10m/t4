@@ -251,6 +251,15 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-priority-p1: var(--priority-p1);
   --color-priority-p2: var(--priority-p2);
   --color-priority-p3: var(--priority-p3);
+  --color-tag-gray: var(--tag-gray);
+  --color-tag-red: var(--tag-red);
+  --color-tag-orange: var(--tag-orange);
+  --color-tag-yellow: var(--tag-yellow);
+  --color-tag-green: var(--tag-green);
+  --color-tag-teal: var(--tag-teal);
+  --color-tag-blue: var(--tag-blue);
+  --color-tag-violet: var(--tag-violet);
+  --color-tag-pink: var(--tag-pink);
   --color-info-foreground: var(--info-foreground);
   --color-info: var(--info);
   --color-guest: var(--guest);
@@ -2353,6 +2362,16 @@ code {
   --priority-p1: light-dark(var(--color-orange-600), var(--color-orange-400));
   --priority-p2: light-dark(var(--color-yellow-600), var(--color-yellow-300));
   --priority-p3: light-dark(var(--color-blue-600), var(--color-blue-400));
+  /* Thread tag colors, one per ThreadTagColor. The 600 and 400 stops keep text legible on the 15% tint in both schemes. */
+  --tag-gray: light-dark(var(--color-neutral-600), var(--color-neutral-400));
+  --tag-red: light-dark(var(--color-red-600), var(--color-red-400));
+  --tag-orange: light-dark(var(--color-orange-600), var(--color-orange-400));
+  --tag-yellow: light-dark(var(--color-yellow-700), var(--color-yellow-300));
+  --tag-green: light-dark(var(--color-green-600), var(--color-green-400));
+  --tag-teal: light-dark(var(--color-teal-600), var(--color-teal-400));
+  --tag-blue: light-dark(var(--color-blue-600), var(--color-blue-400));
+  --tag-violet: light-dark(var(--color-violet-600), var(--color-violet-400));
+  --tag-pink: light-dark(var(--color-pink-600), var(--color-pink-400));
 }
 
 /* Chat width setting. Comfortable keeps the default --chat-content-max-width,

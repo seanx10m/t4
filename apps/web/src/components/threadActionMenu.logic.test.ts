@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildThreadActionMenuItems, type ThreadActionMenuState } from "./threadActionMenu.logic";
+import {
+  buildThreadActionMenuItems,
+  threadTagFromMenuId,
+  threadTagMenuId,
+  type ThreadActionMenuState,
+} from "./threadActionMenu.logic";
 
 const baseState: ThreadActionMenuState = {
   canOperate: true,
@@ -90,5 +95,40 @@ describe("buildThreadActionMenuItems", () => {
     );
     const checkedIds = menu?.children?.filter((child) => child.checked).map((child) => child.id);
     expect(checkedIds ?? null).toEqual(checked === null ? null : [checked]);
+  });
+
+  describe("tags", () => {
+    const catalog = [
+      { name: "design", color: "violet" },
+      { name: "spike", color: "orange" },
+    ] as const;
+    const tagsMenu = (state: Partial<ThreadActionMenuState>) =>
+      buildThreadActionMenuItems({ ...baseState, ...state }).find((item) => item.id === "tags");
+
+    it("is left out while thread tags are off", () => {
+      expect(tagsMenu({ tags: undefined })).toBeUndefined();
+    });
+
+    it("checks the catalog tags the thread holds and lists held tags the catalog lacks", () => {
+      const menu = tagsMenu({ tags: { catalog, held: ["spike", "stray"] } });
+      expect(menu?.children?.map(({ id, checked }) => [id, checked ?? null] as const)).toEqual([
+        [threadTagMenuId("design"), false],
+        [threadTagMenuId("spike"), true],
+        [threadTagMenuId("stray"), true],
+        ["tag-settings", null],
+      ]);
+    });
+
+    it("disables the whole submenu without permission", () => {
+      const menu = tagsMenu({ canOperate: false, tags: { catalog, held: [] } });
+      expect(menu?.disabled).toBe(true);
+      expect(menu?.children?.every((child) => child.disabled)).toBe(true);
+    });
+
+    it("reads a tag back out of its menu id, colons included", () => {
+      expect(threadTagFromMenuId(threadTagMenuId("area:web"))).toBe("area:web");
+      expect(threadTagFromMenuId("tags")).toBeNull();
+      expect(threadTagFromMenuId("tag-settings")).toBeNull();
+    });
   });
 });

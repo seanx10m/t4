@@ -200,7 +200,8 @@ through the pages you have visited, like a browser's back and forward buttons.
 [new-thread defaults](./thread-sidebar.md#start-a-thread). `chat.newWithoutProject`
 (`mod+alt+n`) starts a thread [without a project](./thread-sidebar.md#start-without-a-project).
 
-`sidebar.filterByProject` (`mod+alt+p`) opens the sidebar's project filter. A collapsed
+`sidebar.filterByProject` (`mod+alt+p`) opens the sidebar's filter, which lists projects and,
+while [Thread tags](./thread-sidebar.md#tag-threads-beta) is on, tags. A collapsed
 sidebar opens first. Press the shortcut again to close the filter.
 
 `thread.priority.0` through `thread.priority.3` (`mod+alt+0` through `mod+alt+3`) set the

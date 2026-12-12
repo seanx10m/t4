@@ -155,6 +155,8 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectByKey: ReadonlyMap<string, EnvironmentProject>;
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   scopedProjectKeys: ReadonlySet<string> | null;
+  /** A tag filter hides every draft, which has no tags. */
+  hidden?: boolean;
   routeDraftId: string | null;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
@@ -217,7 +219,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
     rows.sort((left, right) => right.session.createdAt.localeCompare(left.session.createdAt));
     return rows;
   })();
-  if (drafts.length === 0) {
+  if (props.hidden === true || drafts.length === 0) {
     return null;
   }
   return (

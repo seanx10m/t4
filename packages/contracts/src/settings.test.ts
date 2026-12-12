@@ -169,6 +169,63 @@ it("drops a hand-edited non-string hidden tag and keeps the rest of the settings
   expect(settings.hideTaggedThreads).toBe(true);
 });
 
+describe("thread tag catalog", () => {
+  it("is empty and off by default", () => {
+    expect(DEFAULT_SERVER_SETTINGS.threadTagsEnabled).toBe(false);
+    expect(DEFAULT_SERVER_SETTINGS.threadTagCatalog).toEqual([]);
+  });
+
+  it("drops a bad entry alone and keeps the rest of the settings", () => {
+    const settings = decodeServerSettings({
+      threadTagsEnabled: true,
+      hideTaggedThreads: true,
+      threadTagCatalog: [
+        { name: "design", color: "violet" },
+        { name: "spike", color: "chartreuse" },
+        { name: "  loop  ", color: "teal" },
+        { name: "design", color: "red" },
+        { name: "", color: "blue" },
+        { name: "two\nlines", color: "blue" },
+        "firstmate",
+        null,
+      ],
+    });
+    expect(settings.threadTagCatalog).toEqual([
+      { name: "design", color: "violet" },
+      { name: "loop", color: "teal" },
+    ]);
+    expect(settings.threadTagsEnabled).toBe(true);
+    expect(settings.hideTaggedThreads).toBe(true);
+  });
+
+  it("reads a catalog that is not a list as empty", () => {
+    expect(decodeServerSettings({ threadTagCatalog: "design" }).threadTagCatalog).toEqual([]);
+  });
+
+  it("round-trips through the encoded settings", () => {
+    const catalog = [
+      { name: "design", color: "violet" },
+      { name: "spike", color: "orange" },
+    ] as const;
+    const settings = decodeServerSettings({ threadTagCatalog: catalog });
+    expect(decodeServerSettings(encodeServerSettings(settings)).threadTagCatalog).toEqual(catalog);
+  });
+
+  it("rejects a patch that names a tag twice", () => {
+    expect(
+      decodeServerSettingsPatch({ threadTagCatalog: [{ name: "design", color: "red" }] }),
+    ).toEqual({ threadTagCatalog: [{ name: "design", color: "red" }] });
+    expect(() =>
+      decodeServerSettingsPatch({
+        threadTagCatalog: [
+          { name: "design", color: "red" },
+          { name: "design", color: "blue" },
+        ],
+      }),
+    ).toThrow();
+  });
+});
+
 describe("ServerSettings secret providers", () => {
   const onePassword = (account: string) => ({
     kind: "one_password",

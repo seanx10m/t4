@@ -160,6 +160,35 @@ Pinned threads stay above the folders, and Snoozed and Settled stay below them. 
 can drag a thread onto the composer to mention it, but not within the sidebar, and the Working
 section is off. Each device keeps its own choice.
 
+## Tag threads (beta)
+
+Tags are labels you define once and put on any thread, whatever its project or priority.
+Examples are `design`, `spike`, and `loop`.
+They show as colored chips on web and desktop. Mobile does not show them yet.
+
+Turn on **Settings → Labs → Thread tags**.
+The setting and your tags are saved on the environment, so every window and device connected to it sees the same ones.
+Then define your tags in **Settings → Threads → Tags**.
+Add a name, pick one of nine colors, reorder with the arrows, or delete a tag.
+A tag has no rename: delete it and add the new name.
+Names match by exact spelling and case.
+
+To put a tag on a thread, right-click it in the sidebar or open the menu from its title, choose **Tags**, and check or uncheck a tag.
+In the command palette, **Add tag: …** and **Remove tag: …** act on the open thread.
+
+A sidebar row shows its first two tags, then a `+N` chip that lists the rest on hover.
+The thread header shows up to three.
+Deleting a tag from your list does not remove it from threads that have it.
+They keep showing it as a gray chip, and you can still remove it from the **Tags** menu.
+
+Press `mod+alt+p` or choose the filter button next to the sidebar search to filter the sidebar.
+The picker has a **Projects** section and a **Tags** section.
+Choosing a tag keeps the picker open so you can choose more.
+A thread stays when it has any chosen tag and is in the chosen projects.
+Chosen tags appear under the search field. Choose a tag there to stop filtering by it, or **Clear** to remove them all.
+Opening a thread the filter hides clears the filter that hides it.
+While a tag filter is on, unsent drafts are hidden, and older Settled threads match once the **Settled** shelf has loaded them.
+
 ## Settle finished work
 
 Choose **Settle thread** from its menu to move finished work out of the active list

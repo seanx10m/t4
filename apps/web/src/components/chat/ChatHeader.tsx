@@ -21,7 +21,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { resolveThreadTagChips } from "@t3tools/client-runtime/state/thread-tags";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
+import { ThreadTagChips } from "../sidebar/ThreadTagChips";
 import { Badge } from "../ui/badge";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -32,6 +34,8 @@ import { threadEnvironment } from "../../state/threads";
 import { canShareWithGuestAtom } from "./guestShareAvailability";
 import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { useThreadShell } from "../../state/entities";
+import { useThreadTagCatalog } from "../../state/threadTags";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { ProjectFavicon } from "../ProjectFavicon";
 import {
@@ -72,6 +76,8 @@ function resolveRenameCommit(input: {
   return { action: "commit", title: trimmed };
 }
 
+const NO_TAG_CHIPS: ReturnType<typeof resolveThreadTagChips> = [];
+
 export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
@@ -98,6 +104,12 @@ export const ChatHeader = memo(function ChatHeader({
     AuthOrchestrationOperateScope,
   );
   const canShareWithGuest = useAtomValue(canShareWithGuestAtom(activeThreadEnvironmentId));
+  const tagCatalog = useThreadTagCatalog(activeThreadEnvironmentId);
+  const activeThreadShell = useThreadShell(isServerThread ? activeThreadRef : null);
+  const tagChips =
+    tagCatalog === null || activeThreadShell === null
+      ? NO_TAG_CHIPS
+      : resolveThreadTagChips(activeThreadShell.tags, tagCatalog);
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -403,6 +415,9 @@ export const ChatHeader = memo(function ChatHeader({
               <TooltipPopup side="top">{activeThreadTitle}</TooltipPopup>
             </Tooltip>
           )}
+          {renamingTitle === null ? (
+            <ThreadTagChips chips={tagChips} limit={3} className="ms-2 shrink-0" />
+          ) : null}
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <Tooltip>
               <TooltipTrigger render={<Badge variant="info" size="sm" />}>

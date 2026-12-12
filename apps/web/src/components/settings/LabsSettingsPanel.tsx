@@ -23,6 +23,7 @@ export function LabsSettingsPanel() {
       <SettingsSection id="beta" title={gt("Beta")}>
         <BoringSidebarRow />
         <ThreadPrioritiesRow />
+        <ThreadTagsBetaRow />
         <MarkdownCommentsRow />
         {/* T4: guests arrive through T3 Connect, which this build never has. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : null}
@@ -156,6 +157,38 @@ function ThreadPrioritiesRow() {
             updateSettings({ threadPrioritiesEnabled: Boolean(checked) })
           }
           aria-label={gt("Thread priorities")}
+        />
+      }
+    />
+  );
+}
+
+function ThreadTagsBetaRow() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("thread-tags-beta")}
+      settingKeys={["threadTagsEnabled"]}
+      description={
+        <T>
+          Put colored tags on threads from a thread's menu or the command palette, and filter the
+          sidebar by them. Define your tags in{" "}
+          <Link to="/settings/threads" hash="thread-tags" className="underline underline-offset-2">
+            Threads
+          </Link>
+          . Every window, device, and the mobile app see the same tags.
+        </T>
+      }
+      control={
+        <ScopedSwitch
+          settingKeys={["threadTagsEnabled"]}
+          checked={settings.threadTagsEnabled}
+          onCheckedChange={(checked) => updateSettings({ threadTagsEnabled: Boolean(checked) })}
+          aria-label={gt("Thread tags")}
         />
       }
     />

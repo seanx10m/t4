@@ -196,6 +196,8 @@ export interface EnvironmentThreadShell {
   readonly pinOrderKey: string | null;
   readonly activeOrderKey: string | null;
   readonly priority?: import("@t3tools/contracts").ThreadPriority | null;
+  /** Absent for a thread without tags. */
+  readonly tags?: ReadonlyArray<string>;
   readonly pullRequests: ReadonlyArray<import("@t3tools/contracts").ThreadPullRequestLink>;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly branchPullRequest?: ThreadLinkedPullRequest | null;
@@ -355,6 +357,7 @@ export function presentThreadShell(
     pinOrderKey: thread.pinOrderKey ?? null,
     activeOrderKey: thread.activeOrderKey ?? null,
     priority: thread.priority ?? null,
+    ...(thread.tags === undefined || thread.tags.length === 0 ? {} : { tags: thread.tags }),
     ...(thread.lastVisitedAt === undefined
       ? {}
       : { lastVisitedAt: nullableIso(thread.lastVisitedAt) }),
