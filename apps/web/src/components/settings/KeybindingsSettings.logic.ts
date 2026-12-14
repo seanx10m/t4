@@ -492,6 +492,7 @@ const LATE_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "thread.priority.3": msg("Thread: Set Priority P3"),
   "thread.priority.clear": msg("Thread: Clear Priority"),
   "sidebar.filterByProject": msg("Sidebar: Filter"),
+  "preview.togglePin": msg("Preview: Pin or Unpin Page"),
 };
 
 export function commandLabel(command: KeybindingCommand, resolve: MessageResolver = m): string {

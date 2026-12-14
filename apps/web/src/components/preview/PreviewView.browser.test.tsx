@@ -181,6 +181,8 @@ vi.mock(import("~/browser/ServerBrowserSurface"), async (original) => ({
   )) as never,
 }));
 
+import { resetBrowserHistoryForTests, useBrowserHistoryStore } from "~/browserHistoryStore";
+import { resetBrowserPinsForTests, useBrowserPinStore } from "~/browserPinStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { resolveResponsiveBrowserViewportSize } from "~/browser/browserViewportLayout";
@@ -248,6 +250,8 @@ function setup() {
   });
   usePreviewMiniPlayerStore.setState({ byThreadKey: {} });
   useBrowserPointerStore.setState({ byTabId: {} });
+  resetBrowserHistoryForTests();
+  resetBrowserPinsForTests();
 }
 
 describe("PreviewView", () => {
@@ -391,6 +395,43 @@ describe("PreviewView", () => {
     expect(card.element().contains(hit)).toBe(true);
   });
 
+  it("moves pages between Pinned, Recent and Local servers from the new-tab rows", async () => {
+    setup();
+    mocks.idleServerTab = true;
+    mocks.servers = [
+      {
+        host: "localhost",
+        port: 5114,
+        url: "http://localhost:5114/",
+        requestedUrl: "http://localhost:5114/",
+        processName: "node",
+        pid: 4242,
+        terminal: null,
+        source: "scanner",
+      },
+    ];
+    const history = useBrowserHistoryStore.getState();
+    history.registerThreadProject(TEST_THREAD_REF, "project");
+    history.recordVisit("project", "https://docs.test/", 1);
+    history.setTitleForUrl("project", "https://docs.test/", "Docs");
+    await using _screen = await render(<ToastProvider timeout={0}>{view()}</ToastProvider>);
+    const section = (name: string) => page.getByRole("region", { name });
+
+    await userEvent.click(section("Recent").getByRole("button", { name: "Pin" }));
+    await expect.element(section("Pinned").getByRole("button", { name: /Docs/ })).toBeVisible();
+    await expect.element(section("Recent")).not.toBeInTheDocument();
+
+    await userEvent.click(section("Pinned").getByRole("button", { name: "Unpin" }));
+    await expect.element(section("Recent").getByRole("button", { name: /Docs/ })).toBeVisible();
+    await expect.element(section("Pinned")).not.toBeInTheDocument();
+
+    await userEvent.click(section("Local servers").getByRole("button", { name: "Pin" }));
+    await expect
+      .element(section("Pinned").getByRole("button", { name: /localhost:5114/ }))
+      .toBeVisible();
+    await expect.element(section("Local servers")).not.toBeInTheDocument();
+  });
+
   it("sizes the first device viewport of a streamed tab to its panel", async () => {
     setup();
     mocks.streamedServerTab = true;
@@ -449,6 +490,48 @@ describe("PreviewView", () => {
     await forward();
     await expect.element(address).not.toHaveFocus();
     expect(listeners.size).toBe(0);
+  });
+
+  it("pins and unpins the open page from the address bar and its shortcut", async () => {
+    setup();
+    useBrowserHistoryStore.getState().registerThreadProject(TEST_THREAD_REF, "project");
+    await using _screen = await render(view());
+
+    await userEvent.click(page.getByRole("button", { name: "Pin page" }));
+    await expect
+      .element(page.getByRole("button", { name: "Unpin page" }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(useBrowserPinStore.getState().byProjectKey["project"]).toEqual([
+      { url: "http://example.com/", pinnedAt: expect.any(Number), title: "Example" },
+    ]);
+
+    act(() => dispatchPreviewAction("toggle-pin"));
+    await expect
+      .element(page.getByRole("button", { name: "Pin page" }))
+      .toHaveAttribute("aria-pressed", "false");
+    expect(useBrowserPinStore.getState().byProjectKey["project"]).toBeUndefined();
+  });
+
+  it("opens the address suggestion picked with the arrow keys", async () => {
+    setup();
+    const history = useBrowserHistoryStore.getState();
+    history.registerThreadProject(TEST_THREAD_REF, "project");
+    history.recordVisit("project", "https://docs.test/", 1);
+    history.setTitleForUrl("project", "https://docs.test/", "Docs");
+    await using _screen = await render(view());
+
+    await page.getByPlaceholder("Search or enter URL").fill("doc");
+    await expect.element(page.getByRole("option", { name: /Docs/ })).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect
+      .element(page.getByRole("option", { name: /Docs/ }))
+      .toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+
+    await vi.waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith(TEST_RUNTIME_TAB_ID, "https://docs.test/"),
+    );
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
   });
 
   it("focuses the address bar each time the focus-url shortcut fires", async () => {

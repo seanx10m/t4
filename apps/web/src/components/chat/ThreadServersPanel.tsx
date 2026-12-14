@@ -38,7 +38,7 @@ import {
 import { previewEnvironment } from "../../state/preview";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { openDiscoveredPort } from "../preview/openDiscoveredPort";
+import { addBrowserSurface } from "../preview/addBrowserSurface";
 import { Spinner } from "../ui/spinner";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -139,7 +139,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
         .catch((error: unknown) => reportFailure(gt("Unable to open in browser"), error));
       return;
     }
-    const result = await openDiscoveredPort({ threadRef, port: server, openPreview });
+    const result = await addBrowserSurface({ threadRef, openPreview, url: server.url });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       reportFailure(gt("Unable to open preview"), squashAtomCommandFailure(result));
     }

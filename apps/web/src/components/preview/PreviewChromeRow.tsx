@@ -4,14 +4,19 @@ import {
   ArrowRight,
   Camera,
   ExternalLink,
+  History,
   MousePointerClick,
   PictureInPicture2,
+  Pin,
+  RadioTower,
 } from "lucide-react";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  useId,
   useState,
 } from "react";
 import { T, useGT } from "gt-react";
@@ -20,6 +25,15 @@ import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+
+import { browserPageLabel } from "./browserPageSections";
+import { type AddressSuggestion, useAddressSuggestions } from "./previewAddressSuggestions";
+
+const SUGGESTION_ICONS = {
+  pinned: Pin,
+  recent: History,
+  server: RadioTower,
+} satisfies Record<AddressSuggestion["section"], unknown>;
 
 interface Props {
   url: string;
@@ -35,7 +49,21 @@ interface Props {
   onRefresh: () => void;
   onStopLoading: () => void;
   onSubmit: (url: string) => void;
+  /** Pinned, recent and local-server pages offered under the address field while typing. */
+  suggestions: {
+    readonly threadRef: ScopedThreadRef;
+    readonly configuredUrls: ReadonlyArray<string> | undefined;
+    readonly onOpen: (url: string) => void;
+  };
   onOpenInBrowser?: (() => void) | undefined;
+  /** Present while a page is loaded. */
+  pin?:
+    | {
+        readonly pinned: boolean;
+        readonly onToggle: () => void;
+        readonly shortcutLabel: string | null;
+      }
+    | undefined;
   onCapture?: ((record: boolean) => void) | undefined;
   captureDisabled?: boolean | undefined;
   recording?: boolean | undefined;
@@ -65,7 +93,9 @@ export function PreviewChromeRow({
   onRefresh,
   onStopLoading,
   onSubmit,
+  suggestions: suggestionSource,
   onOpenInBrowser,
+  pin,
   onCapture,
   captureDisabled,
   recording,
@@ -82,6 +112,15 @@ export function PreviewChromeRow({
   const gt = useGT();
   const [draft, setDraft] = useState(url);
   const [inputFocused, setInputFocused] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const listId = useId();
+  const suggestions = useAddressSuggestions({
+    threadRef: suggestionSource.threadRef,
+    configuredUrls: suggestionSource.configuredUrls,
+    query: inputFocused && typing ? draft : "",
+  });
+  const highlighted = highlight === null ? undefined : suggestions[highlight];
 
   const submit = (event?: FormEvent | KeyboardEvent) => {
     event?.preventDefault();
@@ -89,6 +128,22 @@ export function PreviewChromeRow({
     if (next.length === 0) return;
     onSubmit(next);
     inputRef.current?.blur();
+  };
+
+  const openSuggestion = (url: string) => {
+    suggestionSource.onOpen(url);
+    inputRef.current?.blur();
+  };
+
+  const moveHighlight = (step: 1 | -1) => {
+    const count = suggestions.length;
+    setHighlight((current) =>
+      current === null || current >= count
+        ? step === 1
+          ? 0
+          : count - 1
+        : (current + step + count) % count,
+    );
   };
 
   return (
@@ -169,10 +224,16 @@ export function PreviewChromeRow({
                 <InputGroupInput
                   ref={inputRef}
                   value={inputFocused ? draft : url}
-                  onChange={(event) => setDraft(event.target.value)}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    setTyping(true);
+                    setHighlight(null);
+                  }}
                   onFocus={() => {
                     setDraft(url);
                     setInputFocused(true);
+                    setTyping(false);
+                    setHighlight(null);
                     queueMicrotask(() => inputRef.current?.select());
                   }}
                   onBlur={() => {
@@ -184,7 +245,19 @@ export function PreviewChromeRow({
                       if (event.key === "Enter") event.preventDefault();
                       return;
                     }
-                    if (event.key === "Enter") submit(event);
+                    if (
+                      (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+                      suggestions.length > 0
+                    ) {
+                      event.preventDefault();
+                      moveHighlight(event.key === "ArrowDown" ? 1 : -1);
+                    }
+                    if (event.key === "Enter") {
+                      if (highlighted) {
+                        event.preventDefault();
+                        openSuggestion(highlighted.url);
+                      } else submit(event);
+                    }
                     if (event.key === "Escape") {
                       event.preventDefault();
                       setDraft(url);
@@ -193,6 +266,9 @@ export function PreviewChromeRow({
                   }}
                   placeholder={gt("Search or enter URL")}
                   aria-label={gt("Search or enter URL")}
+                  aria-autocomplete="list"
+                  aria-controls={suggestions.length > 0 ? listId : undefined}
+                  aria-activedescendant={highlighted ? `${listId}-${highlight}` : undefined}
                   data-workspace-focus-default
                   spellCheck={false}
                   disabled={inputDisabled}
@@ -202,30 +278,86 @@ export function PreviewChromeRow({
               }
             />
           </Tooltip>
-          {onOpenInBrowser && !inputFocused ? (
+          {(onOpenInBrowser && !inputFocused) || pin ? (
             <InputGroupAddon align="inline-end">
-              {}
-              <span className="pointer-events-none flex opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/address:pointer-events-auto group-hover/address:opacity-100">
+              {onOpenInBrowser && !inputFocused ? (
+                <span className="pointer-events-none flex opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/address:pointer-events-auto group-hover/address:opacity-100">
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={onOpenInBrowser}
+                          aria-label={gt("Open in system browser")}
+                          type="button"
+                        />
+                      }
+                    >
+                      <ExternalLink />
+                    </TooltipTrigger>
+                    <TooltipPopup>
+                      <T>Open in system browser</T>
+                    </TooltipPopup>
+                  </Tooltip>
+                </span>
+              ) : null}
+              {pin ? (
                 <Tooltip>
                   <TooltipTrigger
                     render={
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        onClick={onOpenInBrowser}
-                        aria-label={gt("Open in system browser")}
+                        onClick={pin.onToggle}
+                        aria-label={pin.pinned ? gt("Unpin page") : gt("Pin page")}
+                        aria-pressed={pin.pinned}
                         type="button"
                       />
                     }
                   >
-                    <ExternalLink />
+                    <Pin fill={pin.pinned ? "currentColor" : "none"} />
                   </TooltipTrigger>
                   <TooltipPopup>
-                    <T>Open in system browser</T>
+                    {pin.pinned ? gt("Unpin page") : gt("Pin page")}
+                    {pin.shortcutLabel ? ` (${pin.shortcutLabel})` : null}
                   </TooltipPopup>
                 </Tooltip>
-              </span>
+              ) : null}
             </InputGroupAddon>
+          ) : null}
+          {suggestions.length > 0 ? (
+            <div
+              id={listId}
+              role="listbox"
+              aria-label={gt("Suggestions")}
+              // Keeps focus in the address field, so a click opens the row instead of closing the list.
+              onMouseDown={(event) => event.preventDefault()}
+              className="absolute inset-x-0 top-full z-40 mt-1 flex flex-col rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg/5"
+            >
+              {suggestions.map((suggestion, index) => {
+                const Icon = SUGGESTION_ICONS[suggestion.section];
+                return (
+                  <div
+                    key={`${suggestion.section}:${suggestion.url}`}
+                    id={`${listId}-${index}`}
+                    role="option"
+                    aria-selected={index === highlight}
+                    onClick={() => openSuggestion(suggestion.url)}
+                    className={cn(
+                      "flex min-h-7 cursor-default items-center gap-2 rounded-sm px-2 py-1 text-sm hover:bg-accent hover:text-accent-foreground",
+                      index === highlight && "bg-accent text-accent-foreground",
+                    )}
+                  >
+                    <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 truncate">{suggestion.title}</span>
+                    <span className="ms-auto min-w-0 shrink-[2] truncate text-xs text-muted-foreground">
+                      {browserPageLabel(suggestion.url)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           ) : null}
         </InputGroup>
 

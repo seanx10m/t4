@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { AuthPreviewOperateScope, type EnvironmentId } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg } from "gt-react";
@@ -67,7 +68,17 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       : (useComposerDraftStore.getState().getDraftSession(target.draftId)?.environmentId ?? null);
   };
   const readPreviewOpen = () => {
-    const threadRef = readRouteThreadRef();
+    const target = readRouteTarget();
+    const draft =
+      target?.kind === "draft"
+        ? useComposerDraftStore.getState().getDraftSession(target.draftId)
+        : null;
+    const threadRef =
+      target?.kind === "server"
+        ? target.threadRef
+        : draft
+          ? (draft.promotedTo ?? scopeThreadRef(draft.environmentId, draft.threadId))
+          : null;
     // Store-only on purpose: the URL-aware arbitration lives in ChatView's
     // preview toggle, which the action bus reaches.
     return threadRef
@@ -190,6 +201,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       "preview.zoomOut": zoomCommand("zoom-out"),
       "preview.resetZoom": zoomCommand("reset-zoom"),
       "preview.find": previewCommand("find"),
+      "preview.togglePin": previewCommand("toggle-pin"),
     },
     {
       when: () =>

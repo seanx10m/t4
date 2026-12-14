@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { DEFAULT_CLIENT_SETTINGS, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -9,6 +10,7 @@ import * as settings from "../hooks/useSettings";
 import * as storage from "../hooks/useLocalStorage";
 import * as threadActions from "../lib/chatThreadActions";
 import * as entities from "../state/entities";
+import { useRightPanelStore } from "../rightPanelStore";
 import * as projectsState from "../state/projects";
 import * as session from "../state/session";
 import { Atom } from "effect/reactivity";
@@ -82,6 +84,7 @@ describe("preview commands", () => {
     { command: "preview.find", action: "find" },
     { command: "preview.refresh", action: "refresh" },
     { command: "preview.focusUrl", action: "focus-url" },
+    { command: "preview.togglePin", action: "toggle-pin" },
   ] as const)("$command reaches the right panel on a draft thread", ({ command, action }) => {
     const draftId = DraftId.make("draft-1");
     useComposerDraftStore
@@ -104,5 +107,29 @@ describe("preview commands", () => {
     register.mock.calls[0]![0][command]!(event);
 
     expect(dispatch).toHaveBeenCalledWith(action);
+  });
+
+  it("sees a draft thread's open browser, so browser-only shortcuts match there", () => {
+    const draftId = DraftId.make("draft-1");
+    useComposerDraftStore
+      .getState()
+      .setProjectDraftThreadId(
+        { environmentId: EnvironmentId.make("local"), projectId: ProjectId.make("active") },
+        draftId,
+      );
+    using stack = new DisposableStack();
+    stack.defer(() => useComposerDraftStore.getState().clearDraftThread(draftId));
+    stack.defer(() => useRightPanelStore.setState({ byThreadKey: {} }));
+    const draft = useComposerDraftStore.getState().getDraftSession(draftId)!;
+    useRightPanelStore
+      .getState()
+      .openBrowser(scopeThreadRef(draft.environmentId, draft.threadId), "tab-1");
+    using register = vi.spyOn(dispatcher, "registerCommands").mockReturnValue(() => {});
+    const router = {
+      state: { matches: [{ routeId: "/_chat/draft/$draftId", params: { draftId } }] },
+    } as unknown as AnyRouter;
+    stack.defer(installChatRouteCommands(router));
+
+    expect(register.mock.calls[0]![1]?.context?.()).toMatchObject({ previewOpen: true });
   });
 });
