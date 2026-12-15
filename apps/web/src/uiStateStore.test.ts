@@ -115,6 +115,29 @@ describe("mergeExternalUiState", () => {
     expect(result.saved.projectOrder).toBe(saved.projectOrder);
     expect(result.saved.threadLastVisitedAtById).toBe(external.threadLastVisitedAtById);
   });
+
+  it("keeps a desktop window's sidebar when another window saves", () => {
+    const local = makeUiState({
+      projectOrder: ["winy", "rex"],
+      projectExpandedById: { winy: true },
+      sidebarProjectScopeKeys: ["winy"],
+      sidebarTagFilter: ["design"],
+    });
+    const external = makeUiState({
+      projectOrder: ["rex", "winy"],
+      projectExpandedById: { rex: true },
+      sidebarProjectScopeKeys: ["rex"],
+      sidebarTagFilter: ["release"],
+      threadLastVisitedAtById: { "thread-1": "2026-01-01T00:00:00.000Z" },
+    });
+
+    const { merged } = mergeExternalUiState(local, local, external, true);
+
+    expect(merged).toEqual({
+      ...local,
+      threadLastVisitedAtById: external.threadLastVisitedAtById,
+    });
+  });
 });
 
 describe("parsePersistedState", () => {

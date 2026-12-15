@@ -12,7 +12,7 @@ import { useLocation, useRouter, type AnyRouter } from "@tanstack/react-router";
 
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
-import { isElectron } from "../env";
+import { isElectron, sidebarStorageScope } from "../env";
 import {
   releaseThreadUndoShortcut,
   threadUndoClaimsShortcut,
@@ -119,7 +119,7 @@ function readWindowFullscreen(): boolean {
 function readInitialThreadSidebarWidth(): number {
   try {
     return resolveInitialThreadSidebarWidth(
-      getLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY, Schema.Finite),
+      getLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY, Schema.Finite, sidebarStorageScope),
     );
   } catch (error) {
     console.error("Could not read persisted thread sidebar width.", error);
@@ -444,7 +444,7 @@ export function AppSidebarLayout({
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
   const resetSidebarWidth = () => {
     try {
-      removeLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY);
+      removeLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY, sidebarStorageScope);
     } catch (error) {
       console.error("Could not clear persisted thread sidebar width.", error);
     }

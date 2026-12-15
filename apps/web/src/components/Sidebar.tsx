@@ -100,7 +100,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { isElectron } from "../env";
+import { isElectron, sidebarStorageScope } from "../env";
 import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
@@ -498,16 +498,19 @@ function useSidebarThreads(input: {
     SETTLED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
+    sidebarStorageScope,
   );
   const [snoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
     SNOOZED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
+    sidebarStorageScope,
   );
   const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
     WORKING_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
+    sidebarStorageScope,
   );
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);

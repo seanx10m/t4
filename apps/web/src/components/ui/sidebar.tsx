@@ -19,6 +19,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useResizeDrag } from "~/hooks/useResizeDrag";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useClientSettings } from "~/hooks/useSettings";
+import { sidebarStorageScope } from "~/env";
 import {
   getLocalStorageItem,
   setLocalStorageItem,
@@ -116,7 +117,7 @@ function isMobileViewport(): boolean {
 function readStoredSidebarOpen(storageKey: string | undefined): boolean | null {
   if (!storageKey) return null;
   try {
-    return getLocalStorageItem(storageKey, Schema.Boolean);
+    return getLocalStorageItem(storageKey, Schema.Boolean, sidebarStorageScope);
   } catch (error) {
     console.error("Could not restore persisted sidebar state.", error);
     return null;
@@ -162,7 +163,9 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
       if (!isMobileViewport()) announceSidebarVisibility(open);
       publish({ ...state, open });
     }
-    if (storageKey) writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean);
+    if (storageKey) {
+      writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean, sidebarStorageScope);
+    }
   };
   const setOpenMobile = (openMobile: boolean) => {
     if (openMobile !== state.openMobile) publish({ ...state, openMobile });
@@ -531,7 +534,7 @@ function SidebarRail({
         suppressClickRef.current = moved;
         if (options.storageKey) {
           try {
-            setLocalStorageItem(options.storageKey, finalWidth, Schema.Finite);
+            setLocalStorageItem(options.storageKey, finalWidth, Schema.Finite, sidebarStorageScope);
           } catch (error) {
             console.error("Could not persist sidebar width.", error);
           }

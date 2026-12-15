@@ -4,7 +4,10 @@ import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
 
+import { isElectron } from "./env";
+
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
+const WINDOW_SIDEBAR_STATE_KEY = "t3code:window-sidebar-state:v1";
 const THREAD_CHANGED_FILES_EXPANSION_VERSION = 2;
 const LEGACY_PERSISTED_STATE_KEYS = [
   "t3code:renderer-state:v8",
@@ -214,25 +217,42 @@ function sanitizePersistedThreadChangedFilesExpanded(
   return nextState;
 }
 
+function sidebarState(state: UiState): UiProjectState {
+  return {
+    projectExpandedById: state.projectExpandedById,
+    projectOrder: state.projectOrder,
+    sidebarProjectScopeKeys: state.sidebarProjectScopeKeys,
+    sidebarTagFilter: state.sidebarTagFilter,
+  };
+}
+
+function readWindowSidebarState(fallback: UiProjectState): UiProjectState {
+  try {
+    const raw = window.sessionStorage.getItem(WINDOW_SIDEBAR_STATE_KEY);
+    return raw ? sidebarState(parsePersistedState(JSON.parse(raw) as PersistedUiState)) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function persistState(state: UiState): void {
   if (typeof window === "undefined") {
     return;
   }
+  // Keep the legacy defaults available to new desktop windows and older clients.
+  const sidebar = isElectron ? initialSidebarState : sidebarState(state);
   try {
     window.localStorage.setItem(
       PERSISTED_STATE_KEY,
       JSON.stringify({
-        projectExpandedById: state.projectExpandedById,
-        projectOrder: state.projectOrder,
+        ...sidebar,
         threadLastVisitedAtById: state.threadLastVisitedAtById,
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
-        sidebarProjectScopeKeys: state.sidebarProjectScopeKeys,
         // Older clients read only this field.
         sidebarProjectScopeKey:
-          state.sidebarProjectScopeKeys.length === 1
-            ? (state.sidebarProjectScopeKeys[0] ?? null)
+          sidebar.sidebarProjectScopeKeys.length === 1
+            ? (sidebar.sidebarProjectScopeKeys[0] ?? null)
             : null,
-        sidebarTagFilter: state.sidebarTagFilter,
         threadChangedFilesExpansionVersion: THREAD_CHANGED_FILES_EXPANSION_VERSION,
         threadChangedFilesExpandedById: state.threadChangedFilesExpandedById,
         pullRequestMergeMethod: state.pullRequestMergeMethod,
@@ -247,11 +267,14 @@ export function persistState(state: UiState): void {
   } catch {}
 }
 
-const UI_STATE_KEYS = [
+const SIDEBAR_STATE_KEYS = [
   "projectExpandedById",
   "projectOrder",
   "sidebarProjectScopeKeys",
   "sidebarTagFilter",
+] as const satisfies ReadonlyArray<keyof UiProjectState>;
+
+const SHARED_UI_STATE_KEYS = [
   "threadLastVisitedAtById",
   "threadChangedFilesExpandedById",
   "defaultAdvertisedEndpointKey",
@@ -259,7 +282,11 @@ const UI_STATE_KEYS = [
 ] as const satisfies ReadonlyArray<keyof UiState>;
 
 /** What this window last read from or wrote to storage; a field that differs has an unsaved edit. */
-let savedState: UiState = readPersistedState();
+const persistedState = readPersistedState();
+const initialSidebarState = sidebarState(persistedState);
+let savedState: UiState = isElectron
+  ? { ...persistedState, ...readWindowSidebarState(initialSidebarState) }
+  : persistedState;
 
 const persistAndRemember = (state: UiState) => {
   persistState(state);
@@ -276,10 +303,14 @@ export function mergeExternalUiState(
   local: UiState,
   saved: UiState,
   external: UiState,
+  windowLocalSidebar = isElectron,
 ): { readonly merged: UiState; readonly saved: UiState } {
   const merged = { ...local };
   const nextSaved = { ...saved };
-  for (const key of UI_STATE_KEYS) {
+  const keys = windowLocalSidebar
+    ? SHARED_UI_STATE_KEYS
+    : [...SHARED_UI_STATE_KEYS, ...SIDEBAR_STATE_KEYS];
+  for (const key of keys) {
     if (local[key] !== saved[key]) continue;
     (merged as Record<string, unknown>)[key] = external[key];
     (nextSaved as Record<string, unknown>)[key] = external[key];
@@ -516,9 +547,17 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
 }));
 
 let applyingExternalState = false;
-useUiStateStore.subscribe((state) => {
+useUiStateStore.subscribe((state, previous) => {
   // An adopted save is already in storage; writing it back would answer the other window's write.
-  if (!applyingExternalState) debouncedPersistState.maybeExecute(state);
+  if (applyingExternalState) return;
+  if (isElectron && SIDEBAR_STATE_KEYS.some((key) => state[key] !== previous[key])) {
+    try {
+      window.sessionStorage.setItem(WINDOW_SIDEBAR_STATE_KEY, JSON.stringify(sidebarState(state)));
+    } catch {}
+  }
+  if (!isElectron || SHARED_UI_STATE_KEYS.some((key) => state[key] !== previous[key])) {
+    debouncedPersistState.maybeExecute(state);
+  }
 });
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
